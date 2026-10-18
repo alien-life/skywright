@@ -1,0 +1,10 @@
+.git
+.next
+node_modules
+data
+verify-out
+npm-debug.log*
+.env*
+!.env.example
+Dockerfile
+docker-compose.yml
