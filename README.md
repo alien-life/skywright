@@ -1,41 +1,123 @@
 # Skywright
 
-Describe a place → six coherent cube faces (OpenAI GPT Image or Google Nano Banana) → a seamless
-360° skybox, exported for Roblox, as a panorama, or as a cube map.
+**Type a place. Stand inside it. Drop it into your game.**
 
-Next.js 16 (App Router, Turbopack) · Tailwind CSS 4 · SQLite. One process and one data folder: no database server.
+![The Skywright home page: a prompt box floating over a field of red roses under a burning sky, a dark tower on the horizon](docs/hero.jpg)
+
+Skywright turns one sentence into a seamless 360° skybox. Describe a world, watch it paint around
+you, and take it into Roblox as a single file, or into Unity, Unreal, Godot or Blender.
+
+It runs on your own computer with your own OpenAI or Google key. No sign-up, no subscription, no
+credits to buy from us.
+
+## Quick start
+
+You need [Node.js](https://nodejs.org) 20 or newer.
 
 ```bash
-npx skywright               # starts on http://localhost:3000 and opens your browser
+npx skywright
 ```
 
-Needs Node 20 or newer. Skyboxes and settings are kept in `~/.skywright` (`--data <dir>` to
-change, `--port <n>`, `--no-open`, `--help`). It listens on this machine only unless `--host`
-says otherwise.
+That starts Skywright and opens it in your browser. Then:
 
-On Windows, if PowerShell answers "running scripts is disabled on this system", run the same
-command from Command Prompt, or add `.cmd` (`npx.cmd skywright`). During install, npm may warn
-that `prebuild-install` is no longer maintained: that is the SQLite driver's installer, and it is
-only a warning.
+1. Click **API keys** and paste an [OpenAI key](https://platform.openai.com/api-keys) or a
+   [Google key](https://aistudio.google.com/apikey). One is enough.
+2. Describe a place and press **Generate skybox**.
+3. Look around while it paints. A skybox takes roughly two to six minutes.
+4. Press **Export** and pick where it's going.
 
-Or with Docker:
+> **Not on npm yet.** Until it is, download `skywright-<version>.tgz` from
+> [Releases](../../releases), then run `npm install -g ./skywright-<version>.tgz` and `skywright`.
+
+On Windows, if PowerShell says "running scripts is disabled on this system", use Command Prompt
+instead, or add `.cmd` to the command (`npx.cmd skywright`).
+
+## Made with Skywright
+
+![Six views from inside generated skyboxes: a dark tower over a rose field, a spiral galaxy, an aurora over a frozen lake, a red-rock canyon, a sunken Art Deco city, and a dandelion seen from the grass](docs/showcase.jpg)
+
+One prompt each. All six come with the app: open **Showcase** to stand inside them, copy their
+prompts, or export them straight into your game.
+
+## Into Roblox in one file
+
+![The export menu over a sunken city skybox: Roblox, Blender and Unreal, Unity and Godot, Cube map](docs/export.jpg)
+
+1. **Connect Roblox once.** In [Creator Hub](https://create.roblox.com/dashboard/credentials),
+   create an API key with the **assets** permission, both **Read** and **Write**. Paste it under
+   **API keys** with a link to your profile (or your group's page, to upload there).
+2. **Export › Roblox.** Skywright uploads the six images to your account and hands you `Sky.rbxmx`.
+3. **In Studio**, right-click **Lighting**, choose **Insert from File…**, and pick `Sky.rbxmx`.
+
+Good to know:
+
+- It has to go into Lighting. A Sky dropped into the Workspace does nothing.
+- Roblox reviews new images, so the sky can take a little while to show up.
+- Creator Hub lists audio and package permissions next to the one you need. If the key has the
+  wrong one, Skywright tells you which permission it actually has.
+- No API key? Export gives you the six images instead, already turned and named `SkyboxFt.png`,
+  `SkyboxBk.png` and so on, to drop into the Sky's properties by hand.
+
+## Every other engine
+
+| Going to | You get |
+|---|---|
+| Blender, Unreal | `.hdr` environment map for HDRI slots |
+| Unity, Godot | 360° panorama, 4096×2048 PNG |
+| Anything else | Cube map: six face images in a zip |
+
+## What you can do
+
+- **Pick a look.** Photoreal, Anime, Cartoon, Painterly or Low-poly, held all the way around the
+  sphere.
+- **Pick a model.** OpenAI's GPT Image 2.6 or Google's Nano Banana 3.
+- **Place the sun.** Leave it automatic, or drag it to where you want the light coming from.
+- **Look around while it paints.** You stand in the skybox as its walls fill in.
+- **Pick up where it stopped.** If a run fails or you stop it, finished views are kept and only
+  the missing ones are painted.
+- **Make the home page yours.** Mark your best skyboxes to turn behind the prompt box.
+
+## What it costs
+
+Skywright is free. The images are painted by OpenAI or Google on your key, and they bill you
+directly at their own rates. One skybox is six images plus a few small text requests, and a view
+that fails its check is repainted at most once.
+
+The **Test pattern** model is free and works offline. It paints a labelled grid, which is useful
+for checking how a skybox lands in your engine before you spend anything.
+
+## Your keys stay with you
+
+- Keys are saved on your computer, in `~/.skywright`, in plain text. They are sent only to the
+  provider they belong to.
+- Skywright listens on your own machine only, unless you start it with `--host`.
+- Skyboxes are kept in the same folder. `--data <dir>` moves it; `--port <n>`, `--no-open` and
+  `--help` are the other options.
+
+## Docker
 
 ```bash
 docker compose up -d --build
-open http://127.0.0.1:3000
 ```
 
-Then open **API keys** (top right) and paste an OpenAI and/or Google key. With no key at all, only
-the offline test pattern can be painted.
+Then open http://127.0.0.1:3000.
 
-## Using it
+---
 
-Three screens, one job each.
+# Under the hood
+
+Everything from here down is for the curious and for contributors: how the six views are made to
+agree, how they are stitched, and how to work on the code.
+
+Next.js 16 (App Router, Turbopack) · Tailwind CSS 4 · SQLite. One process and one data folder: no
+database server.
+
+## The interface
 
 - **Home** is for describing a sky. One prompt box, example prompts, and four choices: look, model,
   quality (hidden for models that have no such setting) and where the sun is (automatic, or drag it
-  on a strip of the panorama). Behind the headline a finished skybox turns slowly, picked at random
-  per visit: one of your own if you have marked any *Show on home page*, otherwise one of the six
+  on a strip of the panorama). Behind the headline a finished skybox turns slowly, a different one
+  on each visit, taking turns: one of your own if you have marked any *Show on home page*, otherwise one of the six
   that ship with the app (`public/showcase`, listed with their prompts in `src/lib/showcase.ts`),
   so a first launch opens onto a world. Everything else has a default and sits behind *Advanced*.
   Earlier skyboxes are listed underneath.
@@ -58,15 +140,6 @@ finished skybox turning slowly (a mouse drag looks around); on a skybox's page i
 filling the window, with the panels floating on it. Tokens and the two glass classes are in
 `src/app/globals.css`, primitives in `src/components/ui.tsx`.
 
-Exports are offered by destination rather than by file format:
-
-| | you get |
-|---|---|
-| Roblox | `Sky.rbxmx`: one Sky to insert into Lighting (after the app uploads the six images to your Roblox account), or a zip of the six images, named for the Sky property each goes in, to place by hand |
-| Blender, Unreal | `.hdr`: the panorama in linear light, for HDRI slots |
-| Unity, Godot | `equirect.png` (2:1 lat-long panorama; a smaller JPG is one click further) |
-| Cube map | zip: `front/right/back/left/up/down.png`, `README.txt` |
-
 ## API keys
 
 Keys can come from the environment or be entered in the app under **API keys**; a key entered in
@@ -80,6 +153,10 @@ the app wins, and takes effect immediately without a restart.
   where a key comes from and its last four characters.
 - `GET`/`PUT /api/settings` has no login in front of it. That is fine while the app is bound to
   `127.0.0.1` (the default); put authentication in front before exposing it to a network.
+- The Roblox key is different: it is saved as given, then Roblox is asked what the key may do
+  (`POST /api-keys/v1/introspect`). If it can't upload images (wrong permission, switched off,
+  expired, or belonging to a different user than the connected profile), the dialog says so and
+  says what to change. Roblox's own answer to such an upload is a bare 403 "User not authenticated".
 
 ## Models
 
@@ -95,22 +172,18 @@ The picker lists what `src/lib/providers/catalog.ts` lists, and nothing else:
 - "Astra" (`gpt-6.3-astra`, the model in ChatGPT) is a text model: it makes images by calling a GPT
   Image model as a tool, and the Images API does not accept it. Picking GPT Image 2.6 here uses the
   same image models directly, with this pipeline's own per-view prompts and masks.
-- The default stays on 2.5 Sunburst, which is what the pipeline was tuned on. 2.6 uses the same
-  request shape but has not been run through this pipeline yet.
-- **Nano Banana 3 is written from Google's API reference and has not been run against the live
-  service.** Conditioned views use its mask editing (base image + black/white mask, white =
-  paint). It has been exercised only against a local stand-in built from the same reference, which
-  checks request shape and response parsing, not how the model treats masks and context. Expect to
-  adjust `src/lib/providers/google.ts` after the first real run.
+- The default is 2.6 Sunburst. The seam and horizon handling was developed on 2.5 Sunburst; 2.6
+  takes the same requests and has produced clean skyboxes, but has far fewer runs behind it.
+- Nano Banana 3 paints conditioned views with its mask editing (base image + black/white mask,
+  white = paint). It returns canvases at exactly the requested size and keeps the content outside
+  the mask pixel for pixel, which has a consequence for seams (see *Known limits*).
 - Scene planning and per-view checks are text/vision calls, separate from whichever model paints.
   They run on the painter's own provider when its key works: Gemini (`gemini-4-hydrogen`) for a
   Nano Banana skybox, OpenAI (`gpt-6.1-sol` / `gpt-6-luna`) for a GPT Image one. If that provider
   can't, the other stands in, so one working key of either kind gets a planned scene; the job's
-  log names the planner that ran. With no working
-  key they are skipped and views get the generic layout clause. The Google path is written from
-  Google's API reference and exercised against a local stand-in only, like the image provider was
-  before its first real run; if a planning call fails while a non-OpenAI model paints, the job
-  carries on unplanned and says so in its log.
+  log names the planner that ran. With no working key they are skipped and views get the generic
+  layout clause. If a planning call fails while a non-OpenAI model paints, the job carries on
+  unplanned and says so in its log.
 
 What the planner is and isn't allowed to do, learned from a planned ocean scene whose waterline
 sagged while the same prompt, unplanned, came out level:
@@ -144,12 +217,10 @@ with the Assets API, Read and Write, plus your profile or group address):
 3. In Studio: right-click **Lighting** › **Insert from File…** and pick it. It has to go into
    Lighting; a Sky dropped into the Workspace does nothing.
 
-This is written from Roblox's API reference and file-format documentation and exercised against a
-local stand-in (`src/lib/roblox.ts`). **It has not been run against Roblox or opened in Studio.**
-Things only a real run can settle: that Studio accepts the hand-written model file, where a
-dragged file lands, and how long moderation holds new images back. Without a connected account
-the export is a zip of the six images, already turned and named `SkyboxFt.png`, `SkyboxBk.png` and so on
-after the Sky property each one goes in.
+The upload and the Studio import have been run for real (Roblox Studio on Windows); the code is
+in `src/lib/roblox.ts`. Roblox reviews new images, so a sky can take a little while to appear.
+Without a connected account the export is a zip of the six images, already turned and named
+`SkyboxFt.png`, `SkyboxBk.png` and so on after the Sky property each one goes in.
 
 Roblox's `Sky` takes six textures, and its conventions differ from the usual cube map in two ways,
 both handled by the export (`src/lib/export/roblox.ts`):
@@ -161,8 +232,7 @@ both handled by the export (`src/lib/export/roblox.ts`):
 This follows Roblox's own recipe (devforum "Custom Skyboxes 101": pz→Bk, nz→Ft, nx→Lf, px→Rt,
 py→Up turned 90° CW, ny→Dn turned 90° CCW), with our forward view on `SkyboxFt`.
 `npm run verify:export` checks the export against that recipe and checks that the folded cube is
-seamless on all 12 edges. **It has not been loaded in Roblox Studio from here.** The quickest
-confirmation is to export a *Test pattern* skybox: its grid lines must run unbroken across every
+seamless on all 12 edges. To see it for yourself in Studio, export a *Test pattern* skybox: its grid lines must run unbroken across every
 edge of the sky, and the red marker is on the forward face.
 
 Faces are exported at the job's face size (1024 px by default). The Sky file hides Roblox's own
@@ -192,7 +262,7 @@ left/right seams are unconditioned and get only a cross-fade.
 
 Seams are a geometry problem; **duplication** is a semantic one. Each view gets the whole prompt, so
 without coordination every view paints its own "single" seal, moon or Mount Fuji. Before any pixels
-exist, a planner (`OPENAI_PLANNER_MODEL`, default `gpt-6.1-sol`) composes the panorama in angular
+exist, a planner on the painter's own provider (`gpt-6.1-sol` or `gemini-4-hydrogen` by default) composes the panorama in angular
 space with a strict JSON schema:
 
 - **Elements:** distinctive subjects, each with an azimuth, elevation and angular extent. Each is
@@ -208,7 +278,7 @@ camera (`scene/checklist.ts`):
 - **Do NOT draw:** everything else, labelled "already painted in the forward view" once that view
   is done.
 
-After each view is painted, a vision model (`OPENAI_VERIFY_MODEL`, default `gpt-6-luna`) checks the
+After each view is painted, a vision model (`gpt-6-luna` or `gemini-4-hydrogen` by default) checks the
 view's own 90° face against the same checklist. Margins are excluded, since they legitimately show
 neighbours. It reports which planned subjects are visible, any forbidden ones, and how many sun/moon
 discs appear. On a violation the view is regenerated once, with the violation named in the prompt.
@@ -303,7 +373,7 @@ The mock provider is the *Test pattern* model in the picker, which exercises the
 ## Viewer and inspector
 
 - 360° WebGL viewer: drag (or arrow keys) to look, named jumps to each face, zoom buttons, full
-  screen. The wheel scrolls the page; it zooms on a pinch or in full screen. *Guides* draws the
+  screen. On a skybox's page the wheel zooms. *Guides* draws the
   cube seams, the requested light position and the planned subjects.
 - *Panorama* and *Unfolded* show the flat outputs. The preview updates after every stage.
 - *How this was made*: per-stage view cards; select one to see the exact canvas, mask and prompt
@@ -315,17 +385,17 @@ The mock provider is the *Test pattern* model in the picker, which exercises the
 
 | env | default | |
 |---|---|---|
-| `OPENAI_API_KEY` | – | OpenAI models, and scene planning/checks for every model; optional, a key saved in the app overrides it |
+| `OPENAI_API_KEY` | – | OpenAI models, and their scene planning and checks; optional, a key saved in the app overrides it |
 | `OPENAI_IMAGE_MODEL` | `gpt-image-2.6-sunburst` | the OpenAI model the picker starts on; must be the gpt-image-2 family (custom sizes) |
-| `GEMINI_API_KEY` | – | Google models (`GOOGLE_API_KEY` also works); optional, same override |
+| `GEMINI_API_KEY` | – | Google models, and their scene planning and checks (`GOOGLE_API_KEY` also works); optional, same override |
 | `GOOGLE_IMAGE_MODEL` | `gemini-nano-banana-3` | must support mask editing |
 | `IMAGE_PROVIDER` | `auto` | whose model the picker starts on: `openai` if its key is set, else `google`, else `mock` |
 | `MAX_CONCURRENT_JOBS` | 2 | jobs run in-process; each job makes up to 4 concurrent API calls |
 | `OPENAI_TIMEOUT_MS` / `OPENAI_MAX_RETRIES` | 600000 / 3 | the SDK retries 429/5xx with backoff |
 | `APP_BIND` / `APP_PORT` | `127.0.0.1` / 3000 | published port; localhost-only by default |
-| `DATA_DIR` | `./data` (`/data` in Docker) | everything the app keeps: `skybox.db` and the images |
+| `DATA_DIR` | `./data` (`/data` in Docker, `~/.skywright` from the `skywright` command) | everything the app keeps: `skybox.db` and the images |
 | `OPENAI_PLANNER_MODEL` / `OPENAI_PLANNER_EFFORT` | `gpt-6.1-sol` / `low` | scene planner (Responses API, structured output) |
-| `GOOGLE_PLANNER_MODEL` / `GOOGLE_VERIFY_MODEL` | `gemini-4-hydrogen` | planner and checker when OpenAI has no working key (`GOOGLE_PLANNER_EFFORT` / `GOOGLE_VERIFY_EFFORT`, default `low`) |
+| `GOOGLE_PLANNER_MODEL` / `GOOGLE_VERIFY_MODEL` | `gemini-4-hydrogen` | planner and checker for Nano Banana skyboxes, or when OpenAI has no working key (`GOOGLE_PLANNER_EFFORT` / `GOOGLE_VERIFY_EFFORT`, default `low`) |
 | `OPENAI_VERIFY_MODEL` / `OPENAI_VERIFY_EFFORT` | `gpt-6-luna` / `low` | per-view vision check |
 | `MOCK_DELAY_MS`, `MOCK_TINT` | 1500, on | mock latency; set `MOCK_TINT=0` for untinted output |
 
@@ -343,22 +413,28 @@ Per-job parameters:
 | `PATCH /api/jobs/:id` | `{featured: boolean}`: in or out of the home page backdrop set |
 | `POST /api/jobs/:id/cancel` · `POST /api/jobs/:id/resume` | |
 | `GET /api/jobs/:id/files/<path>[?download]` | `equirect.{png,jpg}`, `faces/<face>.png`, `preview.jpg`, `net.jpg`, `steps/<face>.{input,mask,output}.png` |
-| `GET /api/jobs/:id/export/<roblox\|cube\|hdr\|rbxmx>` | download for a finished job: Roblox zip, cube-face zip, HDR panorama, Sky model (after the upload) |
+| `GET /api/jobs/:id/export/<roblox\|cube\|hdr\|panorama\|rbxmx>` | download for a finished job: Roblox zip, cube-face zip, HDR panorama, PNG panorama, Sky model (after the upload) |
 | `POST /api/jobs/:id/roblox` | upload the six faces to the connected Roblox account (once) |
-| `GET /api/settings` · `PUT /api/settings` | key status (source, last four characters) · save `{provider, key}` after checking it; `key: null` forgets the saved key |
+| `GET /api/showcase` | the bundled skies and whether each is already on Roblox |
+| `GET /api/showcase/:id/export/<target>` · `POST /api/showcase/:id/roblox` | the same exports and upload, for a bundled sky |
+| `GET /api/settings` · `PUT /api/settings` | key status (source, last four characters) · save `{provider, key}` after checking it; `key: null` forgets the saved key. `provider: "roblox"` takes `{key, creator}` |
 
 ## Layout
 
 ```
 src/lib/sphere/      geometry, view plans, compositor, renderers (pure TS) + sharp I/O
 src/lib/providers/   model catalog, openai (images.generate / images.edit), google (interactions), offline mock
-src/lib/export/      Roblox face mapping, zip writer
+src/lib/export/      Roblox face mapping, HDR and zip writers, export sources (a job or a bundled sky)
+src/lib/roblox.ts    Roblox account, key check, image upload, Sky model file
+src/lib/scene/       scene planner, per-view checklists and checks
+src/lib/looks.ts     the looks; showcase.ts lists the bundled skies (images in public/showcase)
 src/lib/keys.ts      API keys in effect (saved or environment); settings.ts persists and checks them
 src/lib/jobs/        SQLite repo, queue/runner, validation/service
 src/lib/prompts.ts   per-view prompt templates
 src/app/api/         route handlers
-src/components/      client UI (composer, gallery, skybox page, viewer, inspector)
-scripts/             verify-geometry.ts, verify-export.ts
+src/components/      client UI (composer, gallery, skybox page, showcase, viewer, inspector)
+bin/                 the `skywright` command
+scripts/             verify-geometry.ts, verify-export.ts, prepack.mjs
 ```
 
 ## Development
@@ -384,3 +460,8 @@ unless that host is added to `allowedDevOrigins`, and the page then renders but 
 - The zenith and nadir are single faces generated from their borders. Poles are where models struggle most.
 - Nothing yet compares models side by side. *Generate again* repeats a prompt on the same model;
   *Edit prompt* reopens it with the model picker.
+- Nano Banana keeps the content outside its mask exactly, so the cross-fade and tone matching,
+  which work on the model's re-render of that content, have nothing to blend. When its new paint
+  doesn't quite continue from the neighbour, the mismatch stays as a hard line on the face
+  boundary (seen clearly in one of six inspected joins). Letting it repaint a thin strip of the
+  neighbour would give the stitcher an overlap; not built yet.
