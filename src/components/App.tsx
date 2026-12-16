@@ -11,6 +11,7 @@ import { PanoViewer } from "./PanoViewer";
 import { SkyboxPage } from "./SkyboxPage";
 import { Alert, Button, caps, Icon, Logo } from "./ui";
 
+const HERO_TURN = "skywright.hero-turn";
 const isActive = (s: string) => s === "queued" || s === "running";
 
 /** The open skybox lives in the URL hash so it survives reloads and can be linked. */
@@ -55,7 +56,24 @@ export function App() {
   const [keysOpen, setKeysOpen] = useState(false);
   const [keysVersion, setKeysVersion] = useState(0);
   const [now, setNow] = useState(() => Date.now());
-  const [heroPick] = useState(() => Math.random());
+  // Which backdrop this visit gets. A plain random pick repeats itself one refresh in six, which
+  // reads as "it never changes", so take turns instead: remember the last turn in the browser and
+  // move on by one every time the page loads.
+  const [heroTurn] = useState(() => {
+    try {
+      const last = Number(window.localStorage.getItem(HERO_TURN));
+      return Number.isFinite(last) && window.localStorage.getItem(HERO_TURN) !== null ? last + 1 : Math.floor(Math.random() * 1000);
+    } catch {
+      return Math.floor(Math.random() * 1000); // no storage (or not in a browser): fall back to chance
+    }
+  });
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(HERO_TURN, String(heroTurn));
+    } catch {
+      // private mode or storage disabled: nothing to remember
+    }
+  }, [heroTurn]);
 
   const refreshInfo = useCallback(() => {
     api.info().then(setInfo).catch((e) => setBootError((e as Error).message));
@@ -94,19 +112,19 @@ export function App() {
   const modelLabel = useCallback((id: string) => info?.models.find((m) => m.id === id)?.label ?? id, [info]);
   const goHome = () => open(null);
 
-  // The home page's backdrop, chosen at random per visit: one of your own skyboxes if you have
-  // marked any for it, otherwise one of the skyboxes that ship with the app.
+  // The home page's backdrop, a different one on every visit: your own skyboxes if you have
+  // marked any for it, otherwise the ones that ship with the app.
   const hero = useMemo(() => {
     const own = (jobs ?? []).filter((j) => j.status === "completed" && j.featured);
     if (own.length) {
-      const job = own[Math.floor(heroPick * own.length)];
+      const job = own[heroTurn % own.length];
       return { key: job.id, src: fileUrl(job.id, "equirect.jpg", job.rev), jobId: job.id, prompt: job.prompt };
     }
     // before the list has loaded we can't know whether you have your own: wait rather than flash a bundled one
     if (!jobs || !SHOWCASE.length) return null;
-    const sky = SHOWCASE[Math.floor(heroPick * SHOWCASE.length)];
+    const sky = SHOWCASE[heroTurn % SHOWCASE.length];
     return { key: sky.id, src: sky.image, jobId: null, prompt: sky.prompt };
-  }, [jobs, heroPick]);
+  }, [jobs, heroTurn]);
   const openKeys = () => setKeysOpen(true);
   const keysNeedAttention = !!info && (info.keyProblems.length > 0 || !info.models.some((m) => m.available && m.provider !== "mock"));
 
