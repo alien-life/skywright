@@ -1,6 +1,6 @@
 {
   "name": "skywright",
-  "version": "0.1.0-test.2",
+  "version": "0.1.0-test.3",
   "description": "Describe a place, get a seamless 360° skybox for Roblox, Unity or Unreal. Runs locally with your own API keys.",
   "private": true,
   "bin": {

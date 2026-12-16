@@ -30,10 +30,79 @@ function account(): { apiKey: string; creator: RobloxCreator } | null {
   return apiKey && id && (type === "user" || type === "group") ? { apiKey, creator: { type, id } } : null;
 }
 
+/** What Roblox reports about a key when asked: its name, whose it is, and what it may do. */
+interface KeyFacts {
+  name?: string;
+  authorizedUserId?: number | string;
+  scopes?: { name?: string; operations?: string[] }[];
+  enabled?: boolean;
+  expired?: boolean;
+}
+
+/** Ask Roblox what a key is allowed to do. Null when Roblox can't or won't say. */
+async function inspectKey(apiKey: string): Promise<KeyFacts | null> {
+  try {
+    const res = await fetch(`${base()}/api-keys/v1/introspect`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ apiKey }),
+      signal: AbortSignal.timeout(8_000),
+    });
+    return res.ok ? ((await res.json()) as KeyFacts) : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * What stops this key from uploading images, in terms of what to change; null if nothing does.
+ * Uploading needs the general Assets permission with read and write. Creator Hub also offers
+ * narrower ones (audio, packages) that look similar in its list and don't cover images.
+ */
+function keyTrouble(facts: KeyFacts, creator: RobloxCreator): string | null {
+  const named = facts.name ? `The key “${facts.name}”` : "This key";
+  if (facts.enabled === false) return `${named} is switched off in Creator Hub. Turn it back on there, then try again.`;
+  if (facts.expired) return `${named} has expired. Create a new key in Creator Hub and connect that one.`;
+  const ops = new Set((facts.scopes ?? []).filter((s) => s.name === "asset").flatMap((s) => s.operations ?? []));
+  if (!ops.has("read") || !ops.has("write")) {
+    const has = (facts.scopes ?? []).map((s) => `${s.name} (${(s.operations ?? []).join(", ")})`).join(", ") || "none";
+    return `${named} isn't allowed to upload images. Roblox reports its permissions as: ${has}. Uploading needs the Assets API itself with both Read and Write. In Creator Hub, edit the key, add “assets” under Access Permissions with Read and Write, and save. The key stays the same, so afterwards just try again.`;
+  }
+  if (creator.type === "user" && facts.authorizedUserId != null && String(facts.authorizedUserId) !== creator.id)
+    return `${named} belongs to Roblox user ${facts.authorizedUserId}, but the profile connected here is user ${creator.id}. A key can only upload to its own account: connect your own profile link.`;
+  return null;
+}
+
 /** What the browser may know: whether it's connected, never the key. */
 export function robloxStatus(): RobloxStatus {
   const a = account();
-  return a ? { connected: true, ending: a.apiKey.slice(-4), creator: a.creator } : { connected: false, ending: null, creator: null };
+  if (!a) return { connected: false, ending: null, creator: null, problem: null };
+  return { connected: true, ending: a.apiKey.slice(-4), creator: a.creator, problem: checked?.of === checkedOf(a) ? checked.problem : null };
+}
+
+// Roblox's answer about the connected key, kept briefly so opening a panel doesn't ask every time
+let checked: { of: string; at: number; problem: string | null } | null = null;
+const checkedOf = (a: { apiKey: string; creator: RobloxCreator }) => `${a.apiKey}|${a.creator.type}:${a.creator.id}`;
+
+let asking: Promise<void> | null = null;
+
+/**
+ * The status, after asking Roblox whether the connected key can actually upload. `fresh` asks
+ * again unless the last answer is only seconds old (six refused uploads arrive at once).
+ */
+export async function robloxStatusChecked(fresh = false): Promise<RobloxStatus> {
+  const a = account();
+  if (a && (checked?.of !== checkedOf(a) || Date.now() - checked.at > (fresh ? 3_000 : 15_000))) {
+    asking ??= inspectKey(a.apiKey)
+      .then((facts) => {
+        checked = { of: checkedOf(a), at: Date.now(), problem: facts ? keyTrouble(facts, a.creator) : null };
+      })
+      .finally(() => {
+        asking = null;
+      });
+    await asking;
+  }
+  return robloxStatus();
 }
 
 /**
@@ -72,9 +141,13 @@ interface Operation {
 }
 
 /** What a refusal most likely means, in terms of what to change. Roblox's own words come first. */
-function refusalHint(status: number, creator: RobloxCreator): string {
+async function refusalHint(status: number, a: { apiKey: string; creator: RobloxCreator }): Promise<string> {
   if (status === 401) return " The API key wasn't accepted: check it was pasted whole and hasn't been revoked or expired.";
   if (status !== 403) return "";
+  // Roblox's 403 text ("User not authenticated") doesn't say what is missing; the key itself does
+  const problem = (await robloxStatusChecked(true)).problem;
+  if (problem) return ` ${problem}`;
+  const { creator } = a;
   return creator.type === "group"
     ? ` Roblox won't let this key create assets in group ${creator.id}. A key made under your own account can't upload to a group: either create the key from the group's page in Creator Hub (with the Assets API, Read and Write), or connect your own profile link to upload to your account instead.`
     : ` Roblox won't let this key create assets for user ${creator.id}. Check that the profile link is your own account, and that the key has the Assets API with both Read and Write.`;
@@ -87,43 +160,27 @@ async function call(pathname: string, a: { apiKey: string; creator: RobloxCreato
     const why = body.message ?? body.error?.message ?? body.errors?.[0]?.message ?? res.statusText;
     // Roblox's whole answer goes to the terminal: its error formats vary and the detail matters
     console.warn(`[roblox] ${init?.method ?? "GET"} ${pathname} -> ${res.status} ${JSON.stringify(body).slice(0, 600)}`);
-    throw Object.assign(new Error(`Roblox answered ${res.status}: ${why}.${refusalHint(res.status, a.creator)}`.replace(/\.\./g, ".")), { status: res.status });
+    throw Object.assign(new Error(`Roblox answered ${res.status}: ${why}.${await refusalHint(res.status, a)}`.replace(/\.\./g, ".")), { status: res.status });
   }
   return body;
 }
 
 /** Upload one PNG as an Image asset and wait for Roblox to hand back its id. */
 async function uploadImage(a: { apiKey: string; creator: RobloxCreator }, name: string, png: Buffer): Promise<string> {
-  const create = (guardPrice: boolean) => {
-    const form = new FormData();
-    form.append(
-      "request",
-      JSON.stringify({
-        // Image, not Decal: a decal id doesn't load in a texture property
-        assetType: "Image",
-        displayName: name,
-        description: "Skybox face made with Skywright",
-        creationContext: {
-          creator: a.creator.type === "group" ? { groupId: a.creator.id } : { userId: a.creator.id },
-          // expectedPrice 0: the upload fails rather than ever charging the account
-          ...(guardPrice ? { expectedPrice: 0 } : {}),
-        },
-      }),
-    );
-    form.append("fileContent", new Blob([new Uint8Array(png)], { type: "image/png" }), `${name}.png`);
-    return call("/assets/v1/assets", a, { method: "POST", body: form });
-  };
-  let op: Operation;
-  try {
-    op = await create(true);
-  } catch (err) {
-    // The price guard is the one optional field in the request. If Roblox refuses with it, see
-    // whether it accepts the plain request (image uploads carry no fee) before giving up.
-    if ((err as { status?: number }).status !== 403) throw err;
-    console.warn("[roblox] refused with expectedPrice; retrying the same upload without it");
-    op = await create(false);
-    console.warn("[roblox] accepted without expectedPrice");
-  }
+  const form = new FormData();
+  form.append(
+    "request",
+    JSON.stringify({
+      // Image, not Decal: a decal id doesn't load in a texture property
+      assetType: "Image",
+      displayName: name,
+      description: "Skybox face made with Skywright",
+      // expectedPrice 0: the upload fails rather than ever charging the account
+      creationContext: { creator: a.creator.type === "group" ? { groupId: a.creator.id } : { userId: a.creator.id }, expectedPrice: 0 },
+    }),
+  );
+  form.append("fileContent", new Blob([new Uint8Array(png)], { type: "image/png" }), `${name}.png`);
+  let op = await call("/assets/v1/assets", a, { method: "POST", body: form });
   const id = op.operationId ?? op.path?.split("/").pop();
   for (let i = 0; !op.done; i++) {
     if (!id) throw new Error("Roblox accepted the upload but returned no operation to follow");

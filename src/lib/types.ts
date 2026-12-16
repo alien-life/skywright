@@ -104,6 +104,8 @@ export interface RobloxStatus {
   connected: boolean;
   ending: string | null;
   creator: { type: "user" | "group"; id: string } | null;
+  /** Why this key can't upload images, as far as Roblox will say; null when nothing is known to be wrong. */
+  problem: string | null;
 }
 
 /** One entry of the model picker. */

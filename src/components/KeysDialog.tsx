@@ -164,6 +164,12 @@ function RobloxRow({ status, onSaved }: { status: RobloxStatus; onSaved: (s: Rob
         </div>
       </div>
       <p className="mt-2 text-xs text-mute">Paste a group&apos;s page instead of your profile to upload to that group.</p>
+      {status.connected && status.problem && !error && (
+        <Alert className="mt-3">
+          <p className="font-semibold">Connected, but this key can&apos;t upload yet.</p>
+          <p className="mt-1">{status.problem}</p>
+        </Alert>
+      )}
       {error && <Alert className="mt-3">{error}</Alert>}
     </form>
   );
