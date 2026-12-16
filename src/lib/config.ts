@@ -18,7 +18,6 @@ export function config() {
   const defaultProvider: ProviderId =
     requested === "mock" || requested === "openai" || requested === "google" ? requested : apiKey ? "openai" : googleKey ? "google" : "mock";
   return {
-    databaseUrl: process.env.DATABASE_URL || "mysql://skybox:skybox@127.0.0.1:3306/skybox",
     dataDir: process.env.DATA_DIR || "./data",
     openai: {
       apiKey,

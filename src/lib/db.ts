@@ -1,103 +1,105 @@
-import mysql, { type Pool, type RowDataPacket } from "mysql2/promise";
+import Database from "better-sqlite3";
+import { mkdirSync } from "node:fs";
+import path from "node:path";
 import { config } from "./config";
 
-const SCHEMA = [
-  `CREATE TABLE IF NOT EXISTS jobs (
-    id CHAR(36) NOT NULL PRIMARY KEY,
-    prompt TEXT NOT NULL,
-    mode VARCHAR(16) NOT NULL,
-    provider VARCHAR(16) NOT NULL,
-    model VARCHAR(64) NOT NULL,
-    quality VARCHAR(16) NOT NULL,
-    params JSON NOT NULL,
-    status VARCHAR(16) NOT NULL,
-    error TEXT NULL,
-    input_tokens INT NOT NULL DEFAULT 0,
-    output_tokens INT NOT NULL DEFAULT 0,
-    rev INT NOT NULL DEFAULT 0,
-    created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
-    started_at DATETIME(3) NULL,
-    finished_at DATETIME(3) NULL,
-    KEY idx_jobs_created (created_at)
-  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
-  `CREATE TABLE IF NOT EXISTS job_steps (
-    job_id CHAR(36) NOT NULL,
-    face VARCHAR(8) NOT NULL,
-    stage TINYINT UNSIGNED NOT NULL,
-    paint_order TINYINT UNSIGNED NOT NULL,
-    status VARCHAR(16) NOT NULL DEFAULT 'pending',
-    attempts INT NOT NULL DEFAULT 0,
-    width INT NOT NULL,
-    height INT NOT NULL,
-    bounds JSON NOT NULL,
-    context JSON NULL,
-    context_fraction FLOAT NULL,
-    prompt TEXT NULL,
-    revised_prompt TEXT NULL,
-    input_tokens INT NULL,
-    output_tokens INT NULL,
-    error TEXT NULL,
-    started_at DATETIME(3) NULL,
-    finished_at DATETIME(3) NULL,
-    PRIMARY KEY (job_id, face),
-    CONSTRAINT fk_steps_job FOREIGN KEY (job_id) REFERENCES jobs (id) ON DELETE CASCADE
-  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
-  `CREATE TABLE IF NOT EXISTS job_events (
-    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
-    job_id CHAR(36) NOT NULL,
-    ts DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
-    level VARCHAR(8) NOT NULL,
-    message VARCHAR(2000) NOT NULL,
-    KEY idx_events_job (job_id, id),
-    CONSTRAINT fk_events_job FOREIGN KEY (job_id) REFERENCES jobs (id) ON DELETE CASCADE
-  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
-  `CREATE TABLE IF NOT EXISTS settings (
-    name VARCHAR(64) NOT NULL PRIMARY KEY,
-    value TEXT NOT NULL,
-    updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3)
-  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
-];
+/**
+ * One SQLite file next to the images (<data dir>/skybox.db). No database server to install,
+ * start or wait for: the app is one process and one folder.
+ *
+ * Timestamps are ISO-8601 UTC strings, which sort correctly as text. JSON is stored as text.
+ */
+const SCHEMA = `
+CREATE TABLE IF NOT EXISTS jobs (
+  id TEXT NOT NULL PRIMARY KEY,
+  prompt TEXT NOT NULL,
+  mode TEXT NOT NULL,
+  provider TEXT NOT NULL,
+  model TEXT NOT NULL,
+  quality TEXT NOT NULL,
+  params TEXT NOT NULL,
+  status TEXT NOT NULL,
+  error TEXT,
+  input_tokens INTEGER NOT NULL DEFAULT 0,
+  output_tokens INTEGER NOT NULL DEFAULT 0,
+  llm_input_tokens INTEGER NOT NULL DEFAULT 0,
+  llm_output_tokens INTEGER NOT NULL DEFAULT 0,
+  scene TEXT,
+  featured INTEGER NOT NULL DEFAULT 0,
+  rev INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL,
+  started_at TEXT,
+  finished_at TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_jobs_created ON jobs (created_at);
 
-/** Columns added after the first schema; MySQL has no ADD COLUMN IF NOT EXISTS. */
-const COLUMNS: [table: string, column: string, ddl: string][] = [
-  ["jobs", "scene", "JSON NULL"],
-  ["jobs", "llm_input_tokens", "INT NOT NULL DEFAULT 0"],
-  ["jobs", "llm_output_tokens", "INT NOT NULL DEFAULT 0"],
-  ["job_steps", "checks", "JSON NULL"],
-  ["jobs", "featured", "TINYINT(1) NOT NULL DEFAULT 0"],
-];
+CREATE TABLE IF NOT EXISTS job_steps (
+  job_id TEXT NOT NULL REFERENCES jobs (id) ON DELETE CASCADE,
+  face TEXT NOT NULL,
+  stage INTEGER NOT NULL,
+  paint_order INTEGER NOT NULL,
+  status TEXT NOT NULL DEFAULT 'pending',
+  attempts INTEGER NOT NULL DEFAULT 0,
+  width INTEGER NOT NULL,
+  height INTEGER NOT NULL,
+  bounds TEXT NOT NULL,
+  context TEXT,
+  context_fraction REAL,
+  prompt TEXT,
+  revised_prompt TEXT,
+  input_tokens INTEGER,
+  output_tokens INTEGER,
+  error TEXT,
+  checks TEXT,
+  started_at TEXT,
+  finished_at TEXT,
+  PRIMARY KEY (job_id, face)
+);
 
-const g = globalThis as unknown as { __skyboxPool?: Pool };
+CREATE TABLE IF NOT EXISTS job_events (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  job_id TEXT NOT NULL REFERENCES jobs (id) ON DELETE CASCADE,
+  ts TEXT NOT NULL,
+  level TEXT NOT NULL,
+  message TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_events_job ON job_events (job_id, id);
 
-export function db(): Pool {
-  if (!g.__skyboxPool) {
-    g.__skyboxPool = mysql.createPool({
-      uri: config().databaseUrl,
-      connectionLimit: 10,
-      timezone: "Z",
-      supportBigNumbers: true,
-    });
-  }
-  return g.__skyboxPool;
+CREATE TABLE IF NOT EXISTS settings (
+  name TEXT NOT NULL PRIMARY KEY,
+  value TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+`;
+
+/** Columns added after a release went out; SQLite has no ADD COLUMN IF NOT EXISTS. */
+const COLUMNS: [table: string, column: string, ddl: string][] = [];
+
+const g = globalThis as unknown as { __skyboxDb?: Database.Database };
+
+export function dbFile(): string {
+  return path.resolve(config().dataDir, "skybox.db");
 }
 
-/** Create tables, retrying while MySQL is still starting. */
-export async function migrate(attempts = 30): Promise<void> {
-  for (let i = 1; ; i++) {
-    try {
-      for (const sql of SCHEMA) await db().query(sql);
-      for (const [table, column, ddl] of COLUMNS) {
-        const [rows] = await db().query<RowDataPacket[]>(
-          "SELECT 1 FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = ?",
-          [table, column],
-        );
-        if (!rows.length) await db().query(`ALTER TABLE ${table} ADD COLUMN ${column} ${ddl}`);
-      }
-      return;
-    } catch (err) {
-      if (i >= attempts) throw err;
-      console.warn(`[db] not ready (${(err as Error).message}); retry ${i}/${attempts}`);
-      await new Promise((r) => setTimeout(r, 2000));
-    }
+export function db(): Database.Database {
+  if (!g.__skyboxDb) {
+    mkdirSync(path.dirname(dbFile()), { recursive: true });
+    const d = new Database(dbFile());
+    d.pragma("journal_mode = WAL"); // readers don't block the job runner's writes
+    d.pragma("foreign_keys = ON");
+    d.pragma("busy_timeout = 5000");
+    g.__skyboxDb = d;
+  }
+  return g.__skyboxDb;
+}
+
+/** Create or update the tables. */
+export function migrate(): void {
+  db().exec(SCHEMA);
+  for (const [table, column, ddl] of COLUMNS) {
+    const has = (db().pragma(`table_info(${table})`) as { name: string }[]).some((c) => c.name === column);
+    if (!has) db().exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${ddl}`);
   }
 }
+
+export const nowIso = () => new Date().toISOString();

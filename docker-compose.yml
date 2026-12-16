@@ -1,30 +1,9 @@
 services:
-  db:
-    image: mysql:8.4
-    restart: unless-stopped
-    command: ["--default-time-zone=+00:00"]
-    environment:
-      MYSQL_DATABASE: skybox
-      MYSQL_USER: skybox
-      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-skybox}
-      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-skybox-root}
-    volumes:
-      - db-data:/var/lib/mysql
-    healthcheck:
-      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -u skybox -p$$MYSQL_PASSWORD --silent"]
-      interval: 5s
-      timeout: 5s
-      retries: 30
-      start_period: 20s
-
   app:
     build: .
     restart: unless-stopped
-    depends_on:
-      db:
-        condition: service_healthy
     environment:
-      DATABASE_URL: mysql://skybox:${MYSQL_PASSWORD:-skybox}@db:3306/skybox
+      # Keys are optional here: they can be entered in the app under "API keys".
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       OPENAI_IMAGE_MODEL: ${OPENAI_IMAGE_MODEL:-gpt-image-2.5-sunburst}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
@@ -38,8 +17,8 @@ services:
     ports:
       - "${APP_BIND:-127.0.0.1}:${APP_PORT:-3000}:3000"
     volumes:
+      # everything the app keeps: skybox.db and the images
       - app-data:/data
 
 volumes:
-  db-data:
   app-data:

@@ -3,7 +3,7 @@
 Describe a place → six coherent cube faces (OpenAI GPT Image or Google Nano Banana) → a seamless
 360° skybox, exported for Roblox, as a panorama, or as a cube map.
 
-Next.js 16 (App Router, Turbopack) · Tailwind CSS 4 · MySQL 8.4 · Docker Compose.
+Next.js 16 (App Router, Turbopack) · Tailwind CSS 4 · SQLite. One process and one data folder: no database server.
 
 ```bash
 cp .env.example .env        # keys are optional here: they can be entered in the app
@@ -55,7 +55,7 @@ the app wins, and takes effect immediately without a restart.
 - A key is checked with its provider (a free "list models" call) before it is saved. A key the
   provider rejects is refused on the spot instead of failing a job minutes later. If the provider
   can't be reached, the key is saved unverified and the dialog says so.
-- Saved keys live in the `settings` table of the app's MySQL database, in plain text, which is the
+- Saved keys live in the `settings` table of `skybox.db`, in plain text, which is the
   same level of protection as `.env`. They are never sent back to the browser: the API reports only
   where a key comes from and its last four characters.
 - `GET`/`PUT /api/settings` has no login in front of it. That is fine while the app is bound to
@@ -283,7 +283,7 @@ The mock provider is the *Test pattern* model in the picker, which exercises the
 | `MAX_CONCURRENT_JOBS` | 2 | jobs run in-process; each job makes up to 4 concurrent API calls |
 | `OPENAI_TIMEOUT_MS` / `OPENAI_MAX_RETRIES` | 600000 / 3 | the SDK retries 429/5xx with backoff |
 | `APP_BIND` / `APP_PORT` | `127.0.0.1` / 3000 | published port; localhost-only by default |
-| `DATABASE_URL`, `DATA_DIR` | set by compose | MySQL URL; image volume (`/data`) |
+| `DATA_DIR` | `./data` (`/data` in Docker) | everything the app keeps: `skybox.db` and the images |
 | `OPENAI_PLANNER_MODEL` / `OPENAI_PLANNER_EFFORT` | `gpt-6.1-sol` / `low` | scene planner (Responses API, structured output) |
 | `GOOGLE_PLANNER_MODEL` / `GOOGLE_VERIFY_MODEL` | `gemini-4-hydrogen` | planner and checker when OpenAI has no working key (`GOOGLE_PLANNER_EFFORT` / `GOOGLE_VERIFY_EFFORT`, default `low`) |
 | `OPENAI_VERIFY_MODEL` / `OPENAI_VERIFY_EFFORT` | `gpt-6-luna` / `low` | per-view vision check |
@@ -313,7 +313,7 @@ src/lib/sphere/      geometry, view plans, compositor, renderers (pure TS) + sha
 src/lib/providers/   model catalog, openai (images.generate / images.edit), google (interactions), offline mock
 src/lib/export/      Roblox face mapping, zip writer
 src/lib/keys.ts      API keys in effect (saved or environment); settings.ts persists and checks them
-src/lib/jobs/        MySQL repo, queue/runner, validation/service
+src/lib/jobs/        SQLite repo, queue/runner, validation/service
 src/lib/prompts.ts   per-view prompt templates
 src/app/api/         route handlers
 src/components/      client UI (composer, gallery, skybox page, viewer, inspector)
@@ -323,16 +323,13 @@ scripts/             verify-geometry.ts, verify-export.ts
 ## Development
 
 ```bash
-docker compose up -d db   # or point DATABASE_URL at any MySQL 8
-DATABASE_URL=mysql://skybox:skybox@127.0.0.1:<port>/skybox npm run dev
+npm install
+npm run dev                 # data goes to ./data
 npm run typecheck && npm run lint && npm run verify && npm run verify:export
 ```
 
 Open the dev server as `http://localhost:<port>`: Next blocks its dev scripts for `127.0.0.1`
 unless that host is added to `allowedDevOrigins`, and the page then renders but never becomes interactive.
-
-The compose file doesn't publish MySQL's port. Add `ports: ["127.0.0.1:3307:3306"]` to `db` if you
-want to run the app outside Docker.
 
 ## Known limits / next steps
 

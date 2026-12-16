@@ -1,7 +1,6 @@
 import OpenAI, { APIError } from "openai";
-import type { RowDataPacket } from "mysql2/promise";
 import { config } from "./config";
-import { db } from "./db";
+import { db, nowIso } from "./db";
 import { apiKey, keyProblem, keySource, markKey, setSavedKey, type KeyProvider } from "./keys";
 import type { KeyStatus } from "./types";
 
@@ -10,7 +9,7 @@ const row = (p: KeyProvider) => `api_key.${p}`;
 
 /** Pull saved keys into memory. Called once at boot, before any route or job runs. */
 export async function loadSavedKeys(): Promise<void> {
-  const [rows] = await db().query<RowDataPacket[]>("SELECT name, value FROM settings WHERE name LIKE 'api_key.%'");
+  const rows = db().prepare("SELECT name, value FROM settings WHERE name LIKE 'api_key.%'").all() as { name: string; value: string }[];
   for (const p of KEY_PROVIDERS) setSavedKey(p, rows.find((r) => r.name === row(p))?.value ?? null);
 }
 
@@ -65,14 +64,14 @@ export async function checkKey(p: KeyProvider, key: string): Promise<KeyCheck> {
 /** Save a key (after checking it, unless forced) or, with null, forget the saved one and fall back to the environment. */
 export async function saveKey(p: KeyProvider, key: string | null, force = false): Promise<KeyCheck> {
   if (!key) {
-    await db().execute("DELETE FROM settings WHERE name = ?", [row(p)]);
+    db().prepare("DELETE FROM settings WHERE name = ?").run(row(p));
     setSavedKey(p, null);
     return { ok: true, verified: false };
   }
   // force: the person has seen the provider's refusal and wants the key saved regardless
   const check: KeyCheck = force ? { ok: true, verified: false } : await checkKey(p, key);
   if (!check.ok) return check;
-  await db().execute("INSERT INTO settings (name, value) VALUES (?, ?) ON DUPLICATE KEY UPDATE value = VALUES(value)", [row(p), key]);
+  db().prepare("INSERT INTO settings (name, value, updated_at) VALUES (?, ?, ?) ON CONFLICT (name) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at").run(row(p), key, nowIso());
   setSavedKey(p, key);
   if (check.verified) markKey(p, key, null);
   return check;

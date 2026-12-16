@@ -29,7 +29,7 @@ class Canceled extends Error {
 
 /**
  * In-process FIFO job queue. The app runs as one long-lived Node server (Docker), so jobs run
- * in the background of the web process; all state lives in MySQL + the data volume, which makes
+ * in the background of the web process; all state lives in skybox.db + the data folder, which makes
  * every job resumable from its last finished face.
  */
 class JobQueue {

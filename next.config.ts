@@ -2,8 +2,8 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   output: "standalone",
-  // sharp is external by default; mysql2 is not
-  serverExternalPackages: ["mysql2"],
+  // native modules stay outside the bundle and are loaded from node_modules at run time
+  serverExternalPackages: ["better-sqlite3", "sharp"],
   turbopack: {
     rules: {
       "*.css": {

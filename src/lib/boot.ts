@@ -6,7 +6,7 @@ import { checkKeysInEffect, loadSavedKeys } from "./settings";
 const g = globalThis as unknown as { __skyboxBoot?: Promise<void> };
 
 async function boot() {
-  await migrate();
+  migrate();
   await loadSavedKeys();
   await checkKeysInEffect();
   const requeue = await recoverAfterRestart();
