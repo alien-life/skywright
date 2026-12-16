@@ -103,7 +103,7 @@ export function ExportPanel({ job, onOpenKeys, onChanged, keysVersion }: { job: 
           </Button>
           <p className="mt-3 text-mute">
             Rather do it by hand?{" "}
-            <a href={exportUrl(job.id, "roblox")} download className={link}>Download the six images and a setup script</a>
+            <a href={exportUrl(job.id, "roblox")} download className={link}>Download the six images</a>, each named for the Sky property it goes in.
           </p>
         </div>
       )}

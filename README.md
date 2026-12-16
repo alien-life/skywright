@@ -53,7 +53,7 @@ Exports are offered by destination rather than by file format:
 
 | | you get |
 |---|---|
-| Roblox | `Sky.rbxmx`: one Sky to insert into Lighting (after the app uploads the six images to your Roblox account), or a zip of the six images and a setup script to do it by hand |
+| Roblox | `Sky.rbxmx`: one Sky to insert into Lighting (after the app uploads the six images to your Roblox account), or a zip of the six images, named for the Sky property each goes in, to place by hand |
 | Blender, Unreal | `.hdr`: the panorama in linear light, for HDRI slots |
 | Unity, Godot | `equirect.png` (2:1 lat-long panorama; a smaller JPG is one click further) |
 | Cube map | zip: `front/right/back/left/up/down.png`, `README.txt` |
@@ -139,7 +139,8 @@ This is written from Roblox's API reference and file-format documentation and ex
 local stand-in (`src/lib/roblox.ts`). **It has not been run against Roblox or opened in Studio.**
 Things only a real run can settle: that Studio accepts the hand-written model file, where a
 dragged file lands, and how long moderation holds new images back. Without a connected account
-the export is a zip of the six images and a command-bar script.
+the export is a zip of the six images, already turned and named `SkyboxFt.png`, `SkyboxBk.png` and so on
+after the Sky property each one goes in.
 
 Roblox's `Sky` takes six textures, and its conventions differ from the usual cube map in two ways,
 both handled by the export (`src/lib/export/roblox.ts`):
@@ -155,8 +156,8 @@ seamless on all 12 edges. **It has not been loaded in Roblox Studio from here.**
 confirmation is to export a *Test pattern* skybox: its grid lines must run unbroken across every
 edge of the sky, and the red marker is on the forward face.
 
-Faces are exported at the job's face size (1024 px by default). The Luau script creates the `Sky`,
-hides Roblox's own sun, moon and stars, and has a `YAW` setting to turn the sky.
+Faces are exported at the job's face size (1024 px by default). The Sky file hides Roblox's own
+sun, moon and stars, since the painted sky has its own; turn the sky with `Sky.SkyboxOrientation`.
 
 ## Pipeline
 
