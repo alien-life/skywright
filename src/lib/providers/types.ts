@@ -1,6 +1,6 @@
 import type { ViewPlan } from "../sphere/plans";
 
-export type ProviderId = "openai" | "mock";
+export type ProviderId = "openai" | "google" | "mock";
 export type Quality = "low" | "medium" | "high" | "xhigh" | "max" | "auto";
 export type Moderation = "auto" | "low";
 

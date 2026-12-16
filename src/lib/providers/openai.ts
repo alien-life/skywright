@@ -2,13 +2,14 @@ import OpenAI, { APIError, toFile } from "openai";
 import { config } from "../config";
 import type { ImageProvider, ImageRequest, ImageResult, Quality } from "./types";
 
-const g = globalThis as unknown as { __skyboxOpenAI?: OpenAI };
+const g = globalThis as unknown as { __skyboxOpenAI?: { key: string; client: OpenAI } };
 
 /** Shared client for text/vision calls (planner, verifier). The SDK retries 429/5xx with backoff. */
 export function openaiClient(): OpenAI {
   const c = config().openai;
-  g.__skyboxOpenAI ??= new OpenAI({ apiKey: c.apiKey, baseURL: c.baseURL, timeout: c.timeoutMs, maxRetries: c.maxRetries });
-  return g.__skyboxOpenAI;
+  // rebuilt when the key changes, so a key saved from the UI takes effect on the next call
+  if (g.__skyboxOpenAI?.key !== c.apiKey) g.__skyboxOpenAI = { key: c.apiKey, client: new OpenAI({ apiKey: c.apiKey, baseURL: c.baseURL, timeout: c.timeoutMs, maxRetries: c.maxRetries }) };
+  return g.__skyboxOpenAI.client;
 }
 
 /** Canvases are arbitrary multiples of 16, which only the gpt-image-2 family accepts. */
@@ -16,8 +17,9 @@ export function supportsCustomSizes(model: string): boolean {
   return /^gpt-image-2/.test(model);
 }
 
+/** 2.5 and later: xhigh/max quality and an explicit opaque background. */
 function is25(model: string): boolean {
-  return /^gpt-image-2\.5/.test(model);
+  return /^gpt-image-2\.[5-9]/.test(model);
 }
 
 export function qualitiesFor(model: string): Quality[] {
