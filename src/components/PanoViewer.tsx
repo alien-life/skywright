@@ -92,7 +92,7 @@ void main() {
 const VIEWS: [label: string, yaw: number, pitch: number][] = [
   ["Front", 0, 0], ["Right", 90, 0], ["Back", 180, 0], ["Left", -90, 0], ["Up", 0, 90], ["Down", 0, -90],
 ];
-const FOV = { min: 25, max: 120, start: 75 };
+const FOV = { min: 12, max: 120, start: 75 };
 const rad = (d: number) => (d * Math.PI) / 180;
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
 
@@ -120,6 +120,7 @@ export function PanoViewer({
   empty = "Nothing painted yet",
   ambient = false,
   building = null,
+  wheelZoom = false,
 }: {
   src: string | null;
   sun?: SunSpec | null;
@@ -133,6 +134,11 @@ export function PanoViewer({
    * in. `live` keeps it animating while the job runs.
    */
   building?: { states: number[]; live: boolean } | null;
+  /**
+   * The scroll wheel zooms. For a viewer that is the whole page; leave it off where the viewer is
+   * one thing on a page that also needs to scroll, or it traps the scroll.
+   */
+  wheelZoom?: boolean;
 }) {
   const frameRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -306,14 +312,17 @@ export function PanoViewer({
     draw();
   }, [draw]);
 
-  // The wheel scrolls the page as usual; it zooms only on a pinch (ctrl+wheel) or in full screen,
-  // so the viewer never traps someone who is just scrolling past it.
+  // Without wheelZoom the wheel scrolls the page as usual and zooms only on a pinch (ctrl+wheel)
+  // or in full screen, so the viewer never traps someone who is just scrolling past it.
   useEffect(() => {
     const el = frameRef.current!;
     const onWheel = (e: WheelEvent) => {
-      if (!e.ctrlKey && document.fullscreenElement !== el) return;
+      if (!wheelZoom && !e.ctrlKey && document.fullscreenElement !== el) return;
       e.preventDefault();
-      zoom(Math.exp(e.deltaY * (e.ctrlKey ? 0.01 : 0.001)));
+      // a mouse wheel reports lines or big pixel steps, a trackpad many small ones: scale by what was sent
+      const delta = e.deltaMode === 1 ? e.deltaY * 32 : e.deltaY;
+      zoom(Math.exp(delta * (e.ctrlKey ? 0.01 : 0.0012)));
+      setTouched(true);
     };
     const onFullscreen = () => setFullscreen(document.fullscreenElement === el);
     el.addEventListener("wheel", onWheel, { passive: false });
@@ -322,7 +331,7 @@ export function PanoViewer({
       el.removeEventListener("wheel", onWheel);
       document.removeEventListener("fullscreenchange", onFullscreen);
     };
-  }, [zoom]);
+  }, [zoom, wheelZoom]);
 
   const onPointerDown = (e: React.PointerEvent) => {
     (e.target as Element).setPointerCapture(e.pointerId);
@@ -381,7 +390,7 @@ export function PanoViewer({
         ref={canvasRef}
         tabIndex={0}
         role="img"
-        aria-label="360° view. Drag or use the arrow keys to look around."
+        aria-label="360° view. Drag or use the arrow keys to look around; scroll or use plus and minus to zoom."
         className="size-full cursor-grab touch-none active:cursor-grabbing"
         style={{ outlineOffset: -3 }} // the frame clips anything drawn outside it
         onPointerDown={onPointerDown}
@@ -397,7 +406,7 @@ export function PanoViewer({
 
       {(src || building) && !status && !touched && (
         <div className="pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 glass whitespace-nowrap border border-rule px-5 py-2.5 text-[11px] font-semibold uppercase tracking-[0.14em]">
-          Drag to look around
+          {wheelZoom ? "Drag to look around · scroll to zoom" : "Drag to look around"}
         </div>
       )}
 

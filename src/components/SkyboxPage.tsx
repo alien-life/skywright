@@ -130,7 +130,7 @@ export function SkyboxPage({
     <>
       {/* The skybox is the page: it fills the window, and everything else floats on it as glass. */}
       <div className="fixed inset-0 z-0 bg-paper">
-        {view === "360" && <PanoViewer src={panoSrc} sun={light} markers={job.scene?.elements ?? NO_MARKERS} empty={empty} building={building} />}
+        {view === "360" && <PanoViewer src={panoSrc} sun={light} markers={job.scene?.elements ?? NO_MARKERS} empty={empty} building={building} wheelZoom />}
         {view === "flat" && (panoSrc ? <img src={panoSrc} alt="The skybox as a flat 360° panorama" className="size-full object-contain pb-4 pt-20" /> : <Empty text={empty} />)}
         {view === "cube" && (job.rev > 0 ? <img src={fileUrl(job.id, "net.jpg", job.rev)} alt="The six cube faces, unfolded" className="size-full object-contain pb-4 pt-20" /> : <Empty text={empty} />)}
       </div>
@@ -208,6 +208,8 @@ export function SkyboxPage({
                     Technical details
                   </TextButton>
                 )}
+                {/* the wheel zooms the sky now, so offer the way down the page explicitly */}
+                <TextButton onClick={() => document.getElementById("how-made")?.scrollIntoView({ behavior: "smooth" })}>Details</TextButton>
                 {!active && (
                   <TextButton className="text-alert" disabled={busy === "delete"} onClick={() => confirm("Delete this skybox and its files? This can't be undone.") && act("delete", () => api.remove(job.id), onDeleted)}>
                     Delete

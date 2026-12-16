@@ -20,7 +20,7 @@ export function DevDetails({ job, now }: { job: JobDetail; now: number }) {
   const step = job.steps.find((s) => s.face === selFace) ?? null;
 
   return (
-    <section className="glass-strong pointer-events-auto mb-16 mt-6 border border-rule p-5 sm:p-6">
+    <section id="how-made" className="glass-strong pointer-events-auto mb-16 mt-6 scroll-mt-20 border border-rule p-5 sm:p-6">
       <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} className="flex items-center gap-2 text-lg font-bold underline-offset-4 hover:underline">
         <Icon.chevron className={`transition-transform ${open ? "rotate-90" : ""}`} />
         How this was made
