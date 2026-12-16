@@ -1,15 +1,36 @@
 {
   "name": "skyboxgen",
   "version": "0.1.0",
+  "description": "Describe a place, get a seamless 360° skybox for Roblox, Unity or Unreal. Runs locally with your own API keys.",
   "private": true,
+  "bin": {
+    "skyboxgen": "bin/skyboxgen.mjs"
+  },
+  "files": [
+    "bin",
+    ".next",
+    "!.next/cache",
+    "!.next/dev",
+    "!.next/standalone",
+    "!.next/trace",
+    "!.next/trace-build",
+    "!.next/types",
+    "!.next/diagnostics",
+    "next.config.ts",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
   "scripts": {
     "dev": "next dev",
     "build": "next build",
-    "start": "next start",
+    "start": "node bin/skyboxgen.mjs",
     "lint": "eslint",
     "verify": "tsx scripts/verify-geometry.ts",
     "verify:export": "tsx scripts/verify-export.ts",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "prepack": "next build && node scripts/prepack.mjs"
   },
   "dependencies": {
     "better-sqlite3": "^12.11.1",

@@ -6,7 +6,16 @@ Describe a place → six coherent cube faces (OpenAI GPT Image or Google Nano Ba
 Next.js 16 (App Router, Turbopack) · Tailwind CSS 4 · SQLite. One process and one data folder: no database server.
 
 ```bash
-cp .env.example .env        # keys are optional here: they can be entered in the app
+npx skyboxgen               # starts on http://localhost:3000 and opens your browser
+```
+
+Needs Node 20 or newer. Skyboxes and settings are kept in `~/.skyboxgen` (`--data <dir>` to
+change, `--port <n>`, `--no-open`, `--help`). It listens on this machine only unless `--host`
+says otherwise.
+
+Or with Docker:
+
+```bash
 docker compose up -d --build
 open http://127.0.0.1:3000
 ```
