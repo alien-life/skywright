@@ -26,8 +26,7 @@ That starts Skywright and opens it in your browser. Then:
 3. Look around while it paints. A skybox takes roughly two to six minutes.
 4. Press **Export** and pick where it's going.
 
-> **Not on npm yet.** Until it is, download `skywright-<version>.tgz` from
-> [Releases](../../releases), then run `npm install -g ./skywright-<version>.tgz` and `skywright`.
+Rather install it once than run it through `npx`? `npm install -g skywright`, then `skywright`.
 
 On Windows, if PowerShell says "running scripts is disabled on this system", use Command Prompt
 instead, or add `.cmd` to the command (`npx.cmd skywright`).
@@ -101,6 +100,18 @@ docker compose up -d --build
 ```
 
 Then open http://127.0.0.1:3000.
+
+## License
+
+Skywright is source-available under the [Sustainable Use License](LICENSE.md), the same license
+n8n uses. In short:
+
+- Use it for free, at home or at work, including to make skyboxes for a game you sell.
+- Read the code and change it for your own use.
+- Don't sell Skywright or offer it to others as a paid or commercial service.
+
+The skyboxes you make are not covered by the license, and the sample skies in the Showcase are
+free to use in your own projects. `LICENSE.md` is the actual wording.
 
 ---
 
