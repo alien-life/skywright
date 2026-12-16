@@ -154,6 +154,9 @@ export function PanoViewer({
   const [touched, setTouchedState] = useState(hintSeen);
   const setTouched = (v: boolean) => { hintSeen = v; setTouchedState(v); };
   const [fullscreen, setFullscreen] = useState(false);
+  const [lost, setLost] = useState(false);
+  const [noGl, setNoGl] = useState(false);
+  const [epoch, setEpoch] = useState(0);
   const frame = useRef(0);
   const drag = useRef<{ x: number; y: number } | null>(null);
 
@@ -208,14 +211,46 @@ export function PanoViewer({
     });
   }, []);
 
-  // GL setup
+  // The browser can take the 3D context away at any time: GPU memory pressure, a driver reset, or
+  // simply too many contexts alive at once (reloading the page over and over does that, because
+  // old pages' contexts are only freed when they are garbage-collected). Without handling it the
+  // canvas stays black for good. So: say we want it back, rebuild everything when it returns,
+  // and until then show the picture as a plain image.
+  useEffect(() => {
+    const canvas = canvasRef.current!;
+    const onLost = (e: Event) => {
+      e.preventDefault(); // without this the browser never restores it
+      setLost(true);
+    };
+    const onRestored = () => {
+      setLost(false);
+      setEpoch((n) => n + 1);
+    };
+    // free this page's context the moment it is left, instead of whenever the collector gets to it
+    const onLeave = (e: PageTransitionEvent) => {
+      if (!e.persisted) glRef.current?.gl.getExtension("WEBGL_lose_context")?.loseContext();
+    };
+    canvas.addEventListener("webglcontextlost", onLost);
+    canvas.addEventListener("webglcontextrestored", onRestored);
+    window.addEventListener("pagehide", onLeave);
+    return () => {
+      canvas.removeEventListener("webglcontextlost", onLost);
+      canvas.removeEventListener("webglcontextrestored", onRestored);
+      window.removeEventListener("pagehide", onLeave);
+    };
+  }, []);
+
+  // GL setup (again after a lost context comes back: programs and textures don't survive it)
   useEffect(() => {
     const canvas = canvasRef.current!;
     const gl = canvas.getContext("webgl2", { antialias: false });
-    if (!gl) {
-      setStatus("This browser can't show the 360° view (WebGL2 is unavailable). The flat panorama still works.");
+    if (!gl || gl.isContextLost()) {
+      setNoGl(true);
+      setStatus("This browser can't show the 360° view right now (no 3D graphics context). The flat panorama still works.");
       return;
     }
+    setNoGl(false);
+    setStatus(null);
     const prog = gl.createProgram()!;
     gl.attachShader(prog, compile(gl, gl.VERTEX_SHADER, VERT));
     gl.attachShader(prog, compile(gl, gl.FRAGMENT_SHADER, FRAG));
@@ -239,7 +274,7 @@ export function PanoViewer({
       gl.deleteProgram(prog);
       glRef.current = null;
     };
-  }, [draw]);
+  }, [draw, epoch]);
 
   // texture upload
   useEffect(() => {
@@ -270,7 +305,7 @@ export function PanoViewer({
     return () => {
       alive = false;
     };
-  }, [src, draw]);
+  }, [src, draw, epoch]);
 
   useEffect(() => {
     guidesRef.current = guides;
@@ -367,10 +402,12 @@ export function PanoViewer({
   if (ambient) {
     return (
       // A mouse drag turns it; touches are left alone so the page still scrolls on a phone.
-      <div ref={frameRef} className="size-full select-none overflow-hidden bg-paper" aria-hidden>
+      <div ref={frameRef} className="relative size-full select-none overflow-hidden bg-paper" aria-hidden>
+        {/* no 3D context (never had one, or it was taken away): the sky as a still picture beats a black page */}
+        {(lost || noGl) && src && <img src={src} alt="" className="absolute inset-0 size-full object-cover" />}
         <canvas
           ref={canvasRef}
-          className="size-full cursor-grab active:cursor-grabbing"
+          className={`size-full cursor-grab active:cursor-grabbing ${lost || noGl ? "invisible" : ""}`}
           onPointerDown={(e) => {
             if (e.pointerType !== "mouse") return;
             e.preventDefault(); // or the drag starts selecting the headline
@@ -400,6 +437,7 @@ export function PanoViewer({
         onDoubleClick={() => { cam.current = { yaw: 0, pitch: 0, fov: FOV.start }; draw(); }}
       />
 
+      {(lost || noGl) && src && <img src={src} alt="" className="pointer-events-none absolute inset-0 size-full object-cover" />}
       {(status || (!src && !building)) && (
         <div className="pointer-events-none absolute inset-0 grid place-items-center px-6 text-center text-faint">{status ?? empty}</div>
       )}

@@ -75,12 +75,15 @@ export function App() {
     }
   }, [heroTurn]);
 
+  // A request can fail for a moment (the server restarting, the browser out of connections after
+  // a burst of reloads). Neither failure is final: both are asked again until they answer.
+  const [jobsFailed, setJobsFailed] = useState(false);
   const refreshInfo = useCallback(() => {
-    api.info().then(setInfo).catch((e) => setBootError((e as Error).message));
+    api.info().then((i) => { setInfo(i); setBootError(null); }).catch((e) => setBootError((e as Error).message));
   }, []);
 
   const refreshJobs = useCallback(() => {
-    api.jobs().then(setJobs).catch(() => {});
+    api.jobs().then((j) => { setJobs(j); setJobsFailed(false); }).catch(() => setJobsFailed(true));
   }, []);
 
   const refreshJob = useCallback(() => {
@@ -99,7 +102,8 @@ export function App() {
 
   const anyActive = !!jobs?.some((j) => isActive(j.status));
   const jobActive = !!job && isActive(job.status);
-  usePoll(refreshJobs, anyActive ? 2000 : 10000);
+  usePoll(refreshJobs, anyActive || !jobs ? 2000 : 10000);
+  usePoll(refreshInfo, 3000, !info);
   usePoll(refreshJob, 1500, jobActive);
   usePoll(useCallback(() => setNow(Date.now()), []), 1000, jobActive || anyActive);
 
@@ -120,11 +124,12 @@ export function App() {
       const job = own[heroTurn % own.length];
       return { key: job.id, src: fileUrl(job.id, "equirect.jpg", job.rev), jobId: job.id, prompt: job.prompt };
     }
-    // before the list has loaded we can't know whether you have your own: wait rather than flash a bundled one
-    if (!jobs || !SHOWCASE.length) return null;
+    // before the list has loaded we can't know whether you have your own: wait rather than flash a
+    // bundled one. But if the list can't be had at all, a bundled sky beats a black page.
+    if ((!jobs && !jobsFailed) || !SHOWCASE.length) return null;
     const sky = SHOWCASE[heroTurn % SHOWCASE.length];
     return { key: sky.id, src: sky.image, jobId: null, prompt: sky.prompt };
-  }, [jobs, heroTurn]);
+  }, [jobs, jobsFailed, heroTurn]);
   const openKeys = () => setKeysOpen(true);
   const keysNeedAttention = !!info && (info.keyProblems.length > 0 || !info.models.some((m) => m.available && m.provider !== "mock"));
 
