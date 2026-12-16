@@ -22,6 +22,7 @@ function toSummary(r: RowDataPacket): JobSummary {
     createdAt: iso(r.created_at)!,
     finishedAt: iso(r.finished_at),
     rev: r.rev,
+    featured: !!r.featured,
   };
 }
 
@@ -60,10 +61,11 @@ function withParamDefaults(p: Partial<JobParams>): JobParams {
     light: p.light ?? (p.sun ? "lock" : "off"),
     planner: p.planner ?? false,
     verify: p.verify ?? false,
+    look: p.look ?? "auto",
   };
 }
 
-export async function createJob(input: CreateJobInput, model: string, plans: ViewPlan[]): Promise<string> {
+export async function createJob(input: CreateJobInput, plans: ViewPlan[]): Promise<string> {
   const id = randomUUID();
   const now = new Date();
   const conn = await db().getConnection();
@@ -71,7 +73,7 @@ export async function createJob(input: CreateJobInput, model: string, plans: Vie
     await conn.beginTransaction();
     await conn.execute(
       `INSERT INTO jobs (id, prompt, mode, provider, model, quality, params, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, 'queued', ?)`,
-      [id, input.prompt, input.mode, input.provider, model, input.quality, JSON.stringify(input.params), now],
+      [id, input.prompt, input.mode, input.provider, input.model, input.quality, JSON.stringify(input.params), now],
     );
     for (const p of plans) {
       await conn.execute(
@@ -80,7 +82,7 @@ export async function createJob(input: CreateJobInput, model: string, plans: Vie
       );
     }
     await conn.execute(`INSERT INTO job_events (job_id, ts, level, message) VALUES (?, ?, 'info', ?)`, [
-      id, now, `created: mode=${input.mode} provider=${input.provider} model=${model} quality=${input.quality} facePx=${input.params.facePx} margin=${input.params.margin} band=${input.params.blendBand} light=${input.params.light}${input.params.light === "lock" && input.params.sun ? `(az ${input.params.sun.azimuth}° el ${input.params.sun.elevation}°)` : ""} planner=${input.params.planner} verify=${input.params.verify}`,
+      id, now, `created: mode=${input.mode} provider=${input.provider} model=${input.model} quality=${input.quality} facePx=${input.params.facePx} margin=${input.params.margin} band=${input.params.blendBand} light=${input.params.light}${input.params.light === "lock" && input.params.sun ? `(az ${input.params.sun.azimuth}° el ${input.params.sun.elevation}°)` : ""} planner=${input.params.planner} verify=${input.params.verify} look=${input.params.look}`,
     ]);
     await conn.commit();
   } catch (e) {
@@ -94,7 +96,7 @@ export async function createJob(input: CreateJobInput, model: string, plans: Vie
 
 export async function listJobs(limit = 100): Promise<JobSummary[]> {
   const [rows] = await db().query<RowDataPacket[]>(
-    `SELECT id, prompt, mode, provider, model, quality, status, created_at, finished_at, rev FROM jobs ORDER BY created_at DESC LIMIT ?`,
+    `SELECT id, prompt, mode, provider, model, quality, status, created_at, finished_at, rev, featured FROM jobs ORDER BY created_at DESC LIMIT ?`,
     [limit],
   );
   return rows.map(toSummary);
@@ -144,6 +146,11 @@ export async function setScene(id: string, scene: ScenePlan | null): Promise<voi
 
 export async function addLlmTokens(id: string, input: number, output: number): Promise<void> {
   await db().execute(`UPDATE jobs SET llm_input_tokens = llm_input_tokens + ?, llm_output_tokens = llm_output_tokens + ? WHERE id = ?`, [input, output, id]);
+}
+
+export async function setFeatured(id: string, featured: boolean): Promise<boolean> {
+  const [res] = await db().execute<ResultSetHeader>(`UPDATE jobs SET featured = ? WHERE id = ?`, [featured ? 1 : 0, id]);
+  return res.affectedRows > 0;
 }
 
 export async function bumpRev(id: string): Promise<void> {

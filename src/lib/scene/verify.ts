@@ -1,7 +1,8 @@
 import sharp from "sharp";
 import type { KeyLight } from "../lighting";
 import { sunVector } from "../lighting";
-import { openaiClient } from "../providers/openai";
+import type { TextEngine } from "../providers/catalog";
+import { askJson } from "./llm";
 import { FACE_LABEL } from "../sphere/geometry";
 import type { ViewPlan } from "../sphere/plans";
 import { viewChecklist } from "./checklist";
@@ -22,6 +23,8 @@ export interface ViewCheck {
   forbiddenVisible: string[];
   lightDiscs: number;
   lightExpected: "visible" | "hidden" | "n/a";
+  /** Where the far horizon sits, % from the top (50 = level with the camera); null if none is visible or the view looks up or down. */
+  horizon?: number | null;
   violations: string[];
   notes: string;
   usage: { inputTokens: number; outputTokens: number };
@@ -30,14 +33,20 @@ export interface ViewCheck {
 const SCHEMA = {
   type: "object",
   additionalProperties: false,
-  required: ["expected_visible", "forbidden_visible", "light_discs", "notes"],
+  required: ["expected_visible", "forbidden_visible", "light_discs", "horizon_visible", "horizon_percent_from_top", "horizon_level", "notes"],
   properties: {
     expected_visible: { type: "array", items: { type: "string" } },
     forbidden_visible: { type: "array", items: { type: "string" } },
     light_discs: { type: "integer" },
+    horizon_visible: { type: "boolean" },
+    horizon_percent_from_top: { type: "number" },
+    horizon_level: { type: "boolean" },
     notes: { type: "string" },
   },
 };
+
+/** How far (in % of image height) the horizon may sit from the centre line before the view is repainted: about 7° of pitch. */
+const HORIZON_TOLERANCE = 8;
 
 async function faceJpeg(plan: ViewPlan, rgb: Uint8Array): Promise<string> {
   const { a0, a1, b0, b1 } = plan.bounds;
@@ -48,7 +57,7 @@ async function faceJpeg(plan: ViewPlan, rgb: Uint8Array): Promise<string> {
     .resize(1024, 1024, { fit: "fill" })
     .jpeg({ quality: 85 })
     .toBuffer();
-  return `data:image/jpeg;base64,${buf.toString("base64")}`;
+  return buf.toString("base64");
 }
 
 export async function verifyView(args: {
@@ -57,8 +66,7 @@ export async function verifyView(args: {
   rgb: Uint8Array;
   light: KeyLight | null;
   attempt: number;
-  model: string;
-  effort: string;
+  engine: TextEngine;
   signal?: AbortSignal;
 }): Promise<ViewCheck> {
   const { scene, plan, light } = args;
@@ -79,6 +87,7 @@ export async function verifyView(args: {
       lightLine = `Light: the ${light.kind} is outside this view, so no ${light.kind} disc or crescent should be visible.`;
     }
   }
+  const ring = plan.face !== "up" && plan.face !== "down";
   const fmt = (es: typeof expected) => (es.length ? es.map((e) => `- ${e.id}: ${e.name}: ${e.description}`).join("\n") : "- (none)");
   const text = `This image is the ${FACE_LABEL[plan.face]} 90° view of a 360° panorama. Check it against the scene plan.
 
@@ -90,18 +99,18 @@ ${fmt(forbidden)}
 
 ${lightLine}
 
+${ring ? `Horizon: this camera is level, so the far horizon (the line where distant sea or land meets the sky) should be straight and exactly at mid-height. Set horizon_visible to whether such a line can be seen. If it can, horizon_percent_from_top is its height in the image (0 = top edge, 50 = exact middle, 100 = bottom edge), measured at the far distance and not at nearby wave crests, hills or buildings; horizon_level is false if the line is visibly tilted or bent.` : "Horizon: this view looks straight up or down; set horizon_visible to false, horizon_percent_from_top to 50 and horizon_level to true."}
+
 Report only what is actually in the image. A forbidden subject counts as visible only if it is unmistakably that same specific subject (the same animal, building, landmark or vehicle); generic scenery such as rocks, plants, terrain, water or clouds never counts. light_discs is the number of visible ${light?.kind ?? "sun or moon"} discs or crescents (0 if none). Return subject ids exactly as given. Keep notes to one or two short sentences.`;
 
-  const res = await openaiClient().responses.create(
-    {
-      model: args.model,
-      reasoning: { effort: args.effort as "low" | "medium" | "high" },
-      input: [{ role: "user", content: [{ type: "input_text", text }, { type: "input_image", image_url: await faceJpeg(plan, args.rgb), detail: "high" }] }],
-      text: { format: { type: "json_schema", name: "view_check", schema: SCHEMA, strict: true } },
-    },
-    { signal: args.signal },
-  );
-  const out = JSON.parse(res.output_text) as { expected_visible: string[]; forbidden_visible: string[]; light_discs: number; notes: string };
+  const res = await askJson<{ expected_visible: string[]; forbidden_visible: string[]; light_discs: number; horizon_visible?: boolean; horizon_percent_from_top?: number; horizon_level?: boolean; notes: string }>(args.engine, {
+    text,
+    jpeg: await faceJpeg(plan, args.rgb),
+    schemaName: "view_check",
+    schema: SCHEMA,
+    signal: args.signal,
+  });
+  const out = { expected_visible: res.data.expected_visible ?? [], forbidden_visible: res.data.forbidden_visible ?? [], light_discs: Number(res.data.light_discs) || 0, notes: res.data.notes ?? "" };
 
   const expIds = new Set(expected.map((e) => e.id));
   const forbIds = new Map(forbidden.map((e) => [e.id, e.name]));
@@ -112,16 +121,23 @@ Report only what is actually in the image. A forbidden subject counts as visible
   if (light && lightExpected === "hidden" && discs > 0) violations.push(`${discs} ${light.kind} disc(s) visible, but the ${light.kind} is not in this view`);
   if (light && lightExpected === "visible" && discs > 1) violations.push(`${discs} ${light.kind} discs instead of exactly one`);
 
+  // Every later view continues this one, so an off-level horizon here bends the whole panorama.
+  const seen = ring && res.data.horizon_visible === true && Number.isFinite(Number(res.data.horizon_percent_from_top));
+  const horizon = seen ? Math.round(Number(res.data.horizon_percent_from_top)) : null;
+  if (horizon !== null && Math.abs(horizon - 50) > HORIZON_TOLERANCE) violations.push(`the horizon sits ${horizon}% from the top; it must be exactly on the centre line (50%)`);
+  if (horizon !== null && res.data.horizon_level === false) violations.push("the horizon is tilted or bent; it must be one straight, level line");
+
   return {
     attempt: args.attempt,
-    model: args.model,
+    model: args.engine.model,
     expectedVisible,
     expectedMissing: [...expIds].filter((id) => !expectedVisible.includes(id)),
     forbiddenVisible,
     lightDiscs: discs,
     lightExpected,
+    horizon,
     violations,
     notes: out.notes,
-    usage: { inputTokens: res.usage?.input_tokens ?? 0, outputTokens: res.usage?.output_tokens ?? 0 },
+    usage: res.usage,
   };
 }

@@ -1,10 +1,12 @@
 import { config } from "../config";
+import { noteAuthFailure } from "../keys";
 import type { KeyLight, SunSpec } from "../lighting";
 import { buildPrompt } from "../prompts";
 import { elementOwner } from "../scene/checklist";
 import { mockPlan, planScene, type ScenePlan } from "../scene/plan";
 import { verifyView, type ViewCheck } from "../scene/verify";
-import { createProvider } from "../providers";
+import { createProvider, textEngine } from "../providers";
+import { lookDirective } from "../looks";
 import type { ImageProvider } from "../providers/types";
 import { Sphere, type ViewImage } from "../sphere/composite";
 import { FACE_IDS, type FaceId } from "../sphere/geometry";
@@ -99,15 +101,27 @@ async function ensureScene(job: JobDetail, signal: AbortSignal, log: Log): Promi
   if (job.provider === "mock") {
     scene = mockPlan(job.prompt, lock);
   } else {
-    const c = config().openai;
-    await log("info", `plan: composing scene with ${c.plannerModel} (effort ${c.plannerEffort})`);
+    const engine = textEngine("planner");
+    if (!engine) {
+      await log("warn", "plan: skipped, no working API key for a planner; views get the generic layout clause");
+      return null;
+    }
+    await log("info", `plan: composing scene with ${engine.provider} ${engine.model} (effort ${engine.effort})`);
     try {
-      const res = await planScene(job.prompt, { model: c.plannerModel, effort: c.plannerEffort, lock, signal });
+      const res = await planScene(job.prompt, { engine, look: lookDirective(job.params.look), lock, signal });
       scene = res.plan;
       await repo.addLlmTokens(job.id, res.usage.inputTokens, res.usage.outputTokens);
     } catch (err) {
       if (signal.aborted) throw new Canceled();
-      throw new Error(`scene planner failed: ${describeApiError(err).message}`);
+      const why = describeApiError(err).message;
+      noteAuthFailure(why);
+      // The plan is an OpenAI text call. When another provider paints, losing it costs composition
+      // quality, not the skybox: carry on with the generic layout clause instead of failing the job.
+      if (job.provider !== "openai") {
+        await log("warn", `plan: skipped, the planner failed (${why}); views get the generic layout clause`);
+        return null;
+      }
+      throw new Error(`scene planner failed: ${why}`);
     }
   }
   await repo.setScene(job.id, scene);
@@ -185,6 +199,7 @@ async function runJob(id: string, signal: AbortSignal): Promise<void> {
       await log("warn", "canceled");
     } else {
       const msg = (err as Error).message;
+      noteAuthFailure(msg);
       await repo.setJobStatus(id, "failed", { error: msg, finished: true });
       await log("error", msg);
     }
@@ -221,12 +236,12 @@ async function runStep(
       await log("info", `${face}: ${plan.width}x${plan.height} -> ${provider.id} generate`);
     }
 
-    const verify = job.params.verify && !!scene && provider.id === "openai";
+    const checker = job.params.verify && !!scene && provider.id !== "mock" ? textEngine("verify") : null;
     const checks: ViewCheck[] = [];
     let correction: string | undefined;
     for (let attempt = 1; ; attempt++) {
       if (signal.aborted) throw new Canceled();
-      const prompt = buildPrompt(job.prompt, plan, { isDone, light, scene, correction });
+      const prompt = buildPrompt(job.prompt, plan, { isDone, light, scene, correction, look: lookDirective(job.params.look) });
       await repo.updateStep(job.id, face, { incAttempts: true, prompt });
       const res = await provider.generate({ plan, prompt, quality: job.quality, moderation: job.params.moderation, edit, signal });
       const decoded = await decodeRgb(res.image, plan.width, plan.height);
@@ -236,11 +251,10 @@ async function runStep(
       if (inTok || outTok) await repo.addJobTokens(job.id, inTok ?? 0, outTok ?? 0);
       await log("info", `${face}: painted (attempt ${attempt}) in ${ms(t0)}${outTok ? ` (tokens in ${inTok} / out ${outTok})` : ""}`);
 
-      if (verify) {
-        const c = config().openai;
+      if (checker) {
         try {
           const check = await verifyView({
-            scene: scene!, plan, rgb: decoded.rgb, attempt, model: c.verifyModel, effort: c.verifyEffort, signal,
+            scene: scene!, plan, rgb: decoded.rgb, attempt, engine: checker, signal,
             light: light ? { azimuth: light.azimuth, elevation: light.elevation, kind: light.kind ?? "sun" } : null,
           });
           checks.push(check);

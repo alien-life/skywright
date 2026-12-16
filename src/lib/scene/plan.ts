@@ -1,5 +1,6 @@
 import type { SunSpec } from "../lighting";
-import { openaiClient } from "../providers/openai";
+import type { TextEngine } from "../providers/catalog";
+import { askJson } from "./llm";
 
 /**
  * Scene planning: before any pixels exist, a text model composes the whole panorama in angular
@@ -71,7 +72,7 @@ Coordinates: azimuth in degrees, 0 = forward, +90 = right, ±180 = behind, -90 =
 
 Rules:
 - Honour directions given in the user's prompt: "ahead" ≈ azimuth 0, "to the right" ≈ 90, "behind" ≈ 180, "to the left" ≈ -90, "overhead" = elevation 60..90, "underfoot" = elevation -60..-90. Without directions, put the main subject near azimuth 0.
-- Spread the other subjects around the full 360° so every horizontal direction has something of interest, without overcrowding: usually 5 to 12 elements. Keep large elements at least their own width apart.
+- Plan only what the prompt asks for. Elements are the subjects the prompt names or plainly implies. Do NOT invent landmarks, creatures, vehicles, weather events or story details to fill empty directions: a direction with no element is simply filled by the ambient scenery, sky and ground. Most prompts have 1 to 5 elements; a prompt with no distinct subject has none. Keep large elements at least their own width apart.
 - An element is one distinctive, recognisable thing that must appear exactly once: a creature, a specific building or structure, a landmark, vehicle, monument or named mountain. If the user asks for one of something, create exactly one element for it. For a group (a flock, three boats), create one element for the group.
 - Generic scenery that could plausibly appear many times (rocks, boulders, outcrops, trees, bushes, hills, waves, plain buildings) is NOT an element: describe it in "ambient" or "ground". Things that fill the scene everywhere (rain, fog, grass, kelp forest, stars, clouds, crowds, city texture) also go into "ambient", "sky" or "ground".
 - Exactly one key light. Decide whether the scene is lit by a "sun", by a "moon", or has no single dominant light ("none": neon city, overcast, interiors), and place it consistent with the time of day. Never also list a sun or moon in elements.
@@ -80,30 +81,31 @@ Rules:
 - Descriptions are concrete and visual (colour, material, pose, scale) and contain no direction words and no camera instructions.
 - style is one sentence giving the medium, palette and rendering that every view must share. camera says where the viewer stands and at what height.
 - sky and ground describe what fills the overhead and underfoot views.
-- ids are short lowercase slugs.`;
+- ids are short lowercase slugs.
+- Be brief. Every word you write is repeated to the painter in all six views, and a long plan crowds out the instructions that keep the views level and seamless. Each element description: at most 25 words. style, camera, sky and ground: one sentence of at most 25 words each. ambient: at most 4 phrases of a few words each.
+- Never describe the horizon, camera tilt, or a viewpoint looking up or down. The camera is always level and the horizon is always a straight line at eye level, whatever the terrain or sea state. Rough water, swells and hills are foreground shapes in front of a level horizon: say "large swells in the foreground", never anything that implies the horizon itself heaves, slopes or curves.`;
 
 export interface PlanResult {
   plan: ScenePlan;
   usage: { inputTokens: number; outputTokens: number };
 }
 
-export async function planScene(prompt: string, opts: { model: string; effort: string; lock: SunSpec | null; signal?: AbortSignal }): Promise<PlanResult> {
+export async function planScene(prompt: string, opts: { engine: TextEngine; look?: string; lock: SunSpec | null; signal?: AbortSignal }): Promise<PlanResult> {
+  // a look overrides any style the prompt implies: the style line and every description are written in it
+  const lookNote = opts.look ? `\n\nRequired look: ${opts.look}\nWrite "style" to state this look precisely, and describe every element, the sky and the ground as they appear in this look. If the prompt asks for a different rendering style, this look wins.` : "";
   const lockNote = opts.lock
     ? `\n\nThe key light is fixed by the user at azimuth ${opts.lock.azimuth}°, elevation ${opts.lock.elevation}°. Use exactly these values and choose "sun" or "moon" to fit the scene.`
     : "";
-  const res = await openaiClient().responses.create(
-    {
-      model: opts.model,
-      instructions: INSTRUCTIONS,
-      input: `Plan this panorama:\n\n${prompt}${lockNote}`,
-      reasoning: { effort: opts.effort as "low" | "medium" | "high" },
-      text: { format: { type: "json_schema", name: "scene_plan", schema: SCHEMA, strict: true } },
-    },
-    { signal: opts.signal },
-  );
-  const plan = normalizePlan(JSON.parse(res.output_text) as ScenePlan, opts.lock);
-  plan.planner = opts.model;
-  return { plan, usage: { inputTokens: res.usage?.input_tokens ?? 0, outputTokens: res.usage?.output_tokens ?? 0 } };
+  const res = await askJson<ScenePlan>(opts.engine, {
+    instructions: INSTRUCTIONS,
+    text: `Plan this panorama:\n\n${prompt}${lookNote}${lockNote}`,
+    schemaName: "scene_plan",
+    schema: SCHEMA,
+    signal: opts.signal,
+  });
+  const plan = normalizePlan(res.data, opts.lock);
+  plan.planner = opts.engine.model;
+  return { plan, usage: res.usage };
 }
 
 const wrapAz = (a: number) => ((((a + 180) % 360) + 360) % 360) - 180;

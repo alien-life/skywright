@@ -52,16 +52,41 @@ export interface PromptContext {
   scene: ScenePlan | null;
   /** feedback from the verifier about the previous attempt of this view */
   correction?: string;
+  /** look directive; only needed when there is no scene plan to carry it */
+  look?: string;
 }
 
+/**
+ * With a plan, a prompt runs to several thousand characters of subject and style detail, and the
+ * one line that keeps the panorama level gets lost in the middle of it (seen as a sagging, wavy
+ * waterline in planned ocean scenes that the same prompt, unplanned, painted dead level). So in
+ * planned prompts the geometry comes last and says it overrides the rest.
+ */
+const HORIZON =
+  "The horizon is a straight, level line exactly on the horizontal centre line of the image, at 50% of its height. Waves, swells, hills, buildings and other foreground shapes rise and fall in front of it, but the line where the far distance meets the sky never tilts, bends, or sits higher or lower than the centre.";
+
 export function buildPrompt(text: string, plan: ViewPlan, pc: PromptContext): string {
-  const s = text.trim();
+  // with a plan, the look is already in its style line and descriptions
+  const s = pc.look && !pc.scene ? `${text.trim()}\n\nStyle: ${pc.look}` : text.trim();
   const isDone = pc.isDone;
   const ctx = contextSides(plan, isDone);
   const light = pc.light ? `\n${lightingClause(plan, pc.light)}` : "";
   const layout = (edit: boolean) => (pc.scene ? planClause(pc.scene, plan, isDone) : layoutClause(plan.face, edit));
   const fix = pc.correction ? `\nCorrection: a check of the previous attempt of this view found: ${pc.correction}. This attempt must fix that; follow the scene plan exactly.` : "";
+  const ring = plan.face !== "up" && plan.face !== "down";
+
   if (ctx.length === 0) {
+    if (pc.scene) {
+      return `${s}
+
+${layout(false)}${light}${fix}
+
+Format (this overrides anything above): the forward-facing view of a seamless 360° environment (one face of a cube map).
+- Rectilinear pinhole perspective with exactly 90° horizontal and vertical field of view, square frame.
+- Camera perfectly level at eye height. ${HORIZON}
+- No fisheye or lens distortion, no tilt, vignetting, depth-of-field blur, text, watermark, frame or border.
+- Even detail edge to edge; the scene must plausibly continue past every edge.`;
+    }
     return `${s}
 
 Format: the forward-facing view of a seamless 360° environment (one face of a cube map).
@@ -75,9 +100,10 @@ ${layout(false)}${light}${fix}`;
   const plural = ctx.length > 1;
   const sides = list(ctx.map((c) => c.side));
   const neighbours = list([...new Set(ctx.map((c) => FACE_LABEL[c.face]))]);
+  const geometry = pc.scene && ring ? `\n\nGeometry (this overrides anything above): the camera is level. ${HORIZON} It continues the horizon of the existing content at exactly the same height.` : "";
   return `${s}
 
 Task: complete one view of a seamless 360° environment captured from a single fixed camera position. ${DIRECTION[plan.face]}
 The image uses rectilinear (pinhole) perspective with no lens distortion. The opaque region${plural ? "s" : ""} along the ${sides} edge${plural ? "s" : ""} ${plural ? "are" : "is"} existing content from the adjacent ${neighbours} view${plural ? "s" : ""}, already reprojected into this view's perspective (it may look stretched toward the outer edge). Fill every transparent area so the whole frame reads as one continuous photograph: carry lines, geometry, horizon height, light direction, shadows, colour grading, weather and level of detail straight across every boundary. Anything the existing content cuts off at a boundary (a tower, wall, tree, rock or cloud) must be completed on this side with matching size and shape, never truncated or replaced by something else. Keep the existing content unchanged. No visible seams, borders, frames, vignetting, text or watermarks.
-${layout(true)}${light}${fix}`;
+${layout(true)}${light}${fix}${geometry}`;
 }

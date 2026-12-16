@@ -1,9 +1,10 @@
-import { config } from "../config";
+import { keyProblem } from "../keys";
 import { DEFAULT_SUN, type SunSpec } from "../lighting";
-import { providerModel, providerProblem, providerQualities } from "../providers";
+import { LOOK_IDS, LOOKS } from "../looks";
+import { defaultModel, findModel, listModels, modelProblem, modelQualities, planningAvailable, providerModel, textEngine } from "../providers";
 import { buildPlan, PIPELINE_MODES, type PipelineMode } from "../sphere/plans";
 import { deleteJobDir } from "../storage";
-import type { AppInfo, CreateJobInput, JobParams, LightMode, ProviderId } from "../types";
+import type { AppInfo, CreateJobInput, JobParams, LightMode, ProviderId, Quality } from "../types";
 import * as repo from "./repo";
 import { queue } from "./runner";
 
@@ -19,22 +20,19 @@ const DEFAULT_PARAMS: JobParams = {
   light: "auto",
   planner: true,
   verify: true,
+  look: "auto",
 };
 
 export class BadRequest extends Error {}
 
 export function appInfo(): AppInfo {
-  const providers = (["openai", "mock"] as const).map((id) => {
-    const problem = providerProblem(id);
-    return { id, model: providerModel(id), available: !problem, note: problem ?? undefined };
-  });
-  const def = config().defaultProvider;
   return {
-    providers,
-    plannerModel: config().openai.plannerModel,
-    verifyModel: config().openai.verifyModel,
-    defaultProvider: providers.find((p) => p.id === def)?.available ? def : "mock",
-    qualities: providerQualities("openai"),
+    models: listModels(),
+    defaultModel: defaultModel(),
+    keyProblems: (["openai", "google"] as const).filter((p) => keyProblem(p)),
+    planning: planningAvailable(),
+    plannerModel: textEngine("planner")?.model ?? null,
+    looks: LOOKS.map(({ id, label }) => ({ id, label })),
     facePxOptions: FACE_PX_OPTIONS,
     outWidthOptions: OUT_WIDTH_OPTIONS,
     defaults: { ...DEFAULT_PARAMS, mode: "ring", quality: "high" },
@@ -66,20 +64,40 @@ function parseLighting(p: Record<string, unknown>): { light: LightMode; sun: Sun
   return { light, sun: light === "lock" ? sun : null };
 }
 
+/** A request names a model, or just a provider (its configured model), or neither (the default). */
+function resolveModel(b: Record<string, unknown>): { provider: ProviderId; model: string } {
+  if (typeof b.model === "string" && b.model) {
+    const m = findModel(b.model);
+    if (!m) throw new BadRequest(`unknown model: ${b.model}`);
+    if (b.provider !== undefined && b.provider !== m.provider) throw new BadRequest(`${m.id} is a ${m.provider} model, not ${String(b.provider)}`);
+    return { provider: m.provider, model: m.id };
+  }
+  if (b.provider !== undefined) {
+    const provider = oneOf<ProviderId>(b.provider, ["openai", "google", "mock"], "provider");
+    return { provider, model: providerModel(provider) };
+  }
+  const model = defaultModel();
+  return { provider: findModel(model)!.provider, model };
+}
+
 export function parseCreate(body: unknown): CreateJobInput {
   const b = (body ?? {}) as Record<string, unknown>;
   const p = (b.params ?? {}) as Record<string, unknown>;
   const prompt = typeof b.prompt === "string" ? b.prompt.trim() : "";
   if (prompt.length < 3 || prompt.length > 4000) throw new BadRequest("prompt must be 3-4000 characters");
-  const provider = oneOf<ProviderId>(b.provider ?? config().defaultProvider, ["openai", "mock"], "provider");
-  const problem = providerProblem(provider);
+  const { provider, model } = resolveModel(b);
+  const problem = modelProblem(provider, model);
   if (problem) throw new BadRequest(problem);
+  const qualities = modelQualities(provider, model);
   const margin = range(p.margin ?? DEFAULT_PARAMS.margin, 0.25, 1, "params.margin");
+  // planning and checking need an OpenAI text model; the mock has its own plan and nothing to check
+  const planner = (p.planner === undefined ? DEFAULT_PARAMS.planner : Boolean(p.planner)) && (provider === "mock" || planningAvailable());
   return {
     prompt,
     mode: oneOf<PipelineMode>(b.mode ?? "ring", Object.keys(PIPELINE_MODES) as PipelineMode[], "mode"),
     provider,
-    quality: oneOf(b.quality ?? "high", providerQualities(provider), "quality"),
+    model,
+    quality: qualities.length ? oneOf<Quality>(b.quality ?? "high", qualities, "quality") : "auto",
     params: {
       facePx: oneOf(Number(p.facePx ?? DEFAULT_PARAMS.facePx), FACE_PX_OPTIONS, "params.facePx"),
       margin,
@@ -87,9 +105,9 @@ export function parseCreate(body: unknown): CreateJobInput {
       outWidth: oneOf(Number(p.outWidth ?? DEFAULT_PARAMS.outWidth), OUT_WIDTH_OPTIONS, "params.outWidth"),
       moderation: oneOf(p.moderation ?? "auto", ["auto", "low"] as const, "params.moderation"),
       ...parseLighting(p),
-      planner: p.planner === undefined ? DEFAULT_PARAMS.planner : Boolean(p.planner),
-      // the mock provider has nothing for a vision model to check
-      verify: provider === "mock" ? false : p.verify === undefined ? DEFAULT_PARAMS.verify : Boolean(p.verify),
+      planner,
+      verify: planner && provider !== "mock" && planningAvailable() && (p.verify === undefined ? DEFAULT_PARAMS.verify : Boolean(p.verify)),
+      look: oneOf(p.look ?? "auto", LOOK_IDS, "params.look"),
     },
   };
 }
@@ -102,7 +120,7 @@ export async function createJob(body: unknown): Promise<string> {
   } catch (e) {
     throw new BadRequest((e as Error).message);
   }
-  const id = await repo.createJob(input, providerModel(input.provider), plans);
+  const id = await repo.createJob(input, plans);
   queue.enqueue(id);
   return id;
 }
@@ -111,7 +129,7 @@ export async function resumeJob(id: string): Promise<void> {
   const job = await repo.getJob(id, 0);
   if (!job) throw new BadRequest("not found");
   if (job.status !== "failed" && job.status !== "canceled") throw new BadRequest(`cannot resume a ${job.status} job`);
-  const problem = providerProblem(job.provider);
+  const problem = modelProblem(job.provider, job.model);
   if (problem) throw new BadRequest(problem);
   await repo.setJobStatus(id, "queued", { error: null });
   await repo.addEvent(id, "info", "resume requested");
