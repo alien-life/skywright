@@ -83,8 +83,8 @@ The picker lists what `src/lib/providers/catalog.ts` lists, and nothing else:
 
 | model | provider | needs |
 |---|---|---|
-| `gpt-image-2.6-sunburst`, `gpt-image-2.6-flare` | OpenAI Images API | an OpenAI key |
-| `gpt-image-2.5-sunburst` (default) | OpenAI Images API | an OpenAI key |
+| `gpt-image-2.6-sunburst` (default), `gpt-image-2.6-flare` | OpenAI Images API | an OpenAI key |
+| `gpt-image-2.5-sunburst` | OpenAI Images API | an OpenAI key |
 | `gemini-nano-banana-3` | Gemini Interactions API | a Google key |
 | `mock-test-pattern` | offline | – |
 
@@ -312,7 +312,7 @@ The mock provider is the *Test pattern* model in the picker, which exercises the
 | env | default | |
 |---|---|---|
 | `OPENAI_API_KEY` | – | OpenAI models, and scene planning/checks for every model; optional, a key saved in the app overrides it |
-| `OPENAI_IMAGE_MODEL` | `gpt-image-2.5-sunburst` | the OpenAI model the picker starts on; must be the gpt-image-2 family (custom sizes) |
+| `OPENAI_IMAGE_MODEL` | `gpt-image-2.6-sunburst` | the OpenAI model the picker starts on; must be the gpt-image-2 family (custom sizes) |
 | `GEMINI_API_KEY` | – | Google models (`GOOGLE_API_KEY` also works); optional, same override |
 | `GOOGLE_IMAGE_MODEL` | `gemini-nano-banana-3` | must support mask editing |
 | `IMAGE_PROVIDER` | `auto` | whose model the picker starts on: `openai` if its key is set, else `google`, else `mock` |

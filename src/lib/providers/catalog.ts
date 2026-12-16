@@ -20,7 +20,7 @@ export const MOCK_MODEL = "mock-test-pattern";
 const CATALOG: CatalogEntry[] = [
   { id: "gpt-image-2.6-sunburst", provider: "openai", label: "GPT Image 2.6 Sunburst", blurb: "OpenAI's newest model, built for detailed work." },
   { id: "gpt-image-2.6-flare", provider: "openai", label: "GPT Image 2.6 Flare", blurb: "OpenAI's newest fast model, for quick iteration." },
-  { id: "gpt-image-2.5-sunburst", provider: "openai", label: "GPT Image 2.5 Sunburst", blurb: "OpenAI's previous generation, and the one this pipeline was tuned on." },
+  { id: "gpt-image-2.5-sunburst", provider: "openai", label: "GPT Image 2.5 Sunburst", blurb: "OpenAI's previous generation." },
   { id: "gemini-nano-banana-3", provider: "google", label: "Nano Banana 3", blurb: "Google's newest image model." },
   { id: MOCK_MODEL, provider: "mock", label: "Test pattern", blurb: "Free and offline. Draws a labelled grid instead of your prompt, for checking seams and exports." },
 ];

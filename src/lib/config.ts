@@ -21,7 +21,7 @@ export function config() {
     dataDir: process.env.DATA_DIR || "./data",
     openai: {
       apiKey,
-      model: process.env.OPENAI_IMAGE_MODEL || "gpt-image-2.5-sunburst",
+      model: process.env.OPENAI_IMAGE_MODEL || "gpt-image-2.6-sunburst",
       baseURL: process.env.OPENAI_BASE_URL || undefined,
       timeoutMs: num("OPENAI_TIMEOUT_MS", 10 * 60_000),
       maxRetries: num("OPENAI_MAX_RETRIES", 3),
