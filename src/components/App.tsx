@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { SHOWCASE } from "@/lib/showcase";
 import type { AppInfo, JobDetail, JobSummary } from "@/lib/types";
 import { api, fileUrl } from "./api";
 import { Composer, type Draft } from "./Composer";
@@ -93,12 +94,18 @@ export function App() {
   const modelLabel = useCallback((id: string) => info?.models.find((m) => m.id === id)?.label ?? id, [info]);
   const goHome = () => open(null);
 
-  // The home page's backdrop: one finished skybox, chosen at random per visit from the ones marked
-  // for it, or from all of them until some are marked. Test patterns never qualify.
+  // The home page's backdrop, chosen at random per visit: one of your own skyboxes if you have
+  // marked any for it, otherwise one of the skyboxes that ship with the app.
   const hero = useMemo(() => {
-    const done = (jobs ?? []).filter((j) => j.status === "completed" && j.provider !== "mock");
-    const pool = done.some((j) => j.featured) ? done.filter((j) => j.featured) : done;
-    return pool.length ? pool[Math.floor(heroPick * pool.length)] : null;
+    const own = (jobs ?? []).filter((j) => j.status === "completed" && j.featured);
+    if (own.length) {
+      const job = own[Math.floor(heroPick * own.length)];
+      return { key: job.id, src: fileUrl(job.id, "equirect.jpg", job.rev), jobId: job.id, prompt: job.prompt };
+    }
+    // before the list has loaded we can't know whether you have your own: wait rather than flash a bundled one
+    if (!jobs || !SHOWCASE.length) return null;
+    const sky = SHOWCASE[Math.floor(heroPick * SHOWCASE.length)];
+    return { key: sky.id, src: sky.image, jobId: null, prompt: sky.prompt };
   }, [jobs, heroPick]);
   const openKeys = () => setKeysOpen(true);
   const keysNeedAttention = !!info && (info.keyProblems.length > 0 || !info.models.some((m) => m.available && m.provider !== "mock"));
@@ -108,7 +115,7 @@ export function App() {
       {/* Home: the world you land in. A skybox's own page brings its own. */}
       {!selected && hero && (
         <div className="fixed inset-0 z-0">
-          <PanoViewer key={hero.id} ambient src={fileUrl(hero.id, "equirect.jpg", hero.rev)} />
+          <PanoViewer key={hero.key} ambient src={hero.src} />
           {/* a light scrim so the headline reads over any sky; the glass panels do the rest */}
           <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/55 via-transparent to-black/25" />
         </div>
@@ -187,8 +194,13 @@ export function App() {
                 )}
               </div>
               {hero && (
-                <button type="button" onClick={() => open(hero.id)} className={`glass pointer-events-auto absolute bottom-5 right-0 flex h-10 items-center gap-2 border border-rule px-4 transition-colors hover:bg-ink hover:text-paper ${caps}`}>
-                  Stand in this one
+                <button
+                  type="button"
+                  // your own skybox opens; a bundled one has no page of its own, so it offers what made it
+                  onClick={() => (hero.jobId ? open(hero.jobId) : setDraft({ key: Date.now(), value: { prompt: hero.prompt } }))}
+                  className={`glass pointer-events-auto absolute bottom-5 right-0 flex h-10 items-center gap-2 border border-rule px-4 transition-colors hover:bg-ink hover:text-paper ${caps}`}
+                >
+                  {hero.jobId ? "Stand in this one" : "Try the prompt behind this sky"}
                   <Icon.chevron />
                 </button>
               )}

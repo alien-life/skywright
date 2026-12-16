@@ -29,9 +29,10 @@ Two screens, one job each.
 
 - **Home** is for describing a sky. One prompt box, example prompts, and four choices: look, model,
   quality (hidden for models that have no such setting) and where the sun is (automatic, or drag it
-  on a strip of the panorama). Behind the headline a finished skybox turns slowly: one picked at
-  random per visit from those ticked "show behind the home page headline" on their own page, or
-  from all finished ones until some are ticked. Everything else has a default and sits behind *Advanced*. Earlier
+  on a strip of the panorama). Behind the headline a finished skybox turns slowly, picked at random
+  per visit: one of your own if you have marked any *Show on home page*, otherwise one of the six
+  that ship with the app (`public/showcase`, listed with their prompts in `src/lib/showcase.ts`),
+  so a first launch opens onto a world and an example prompt to try. Everything else has a default and sits behind *Advanced*. Earlier
   skyboxes are listed underneath.
 - **A skybox's page** is that skybox, filling the window, with nothing at the sides. One bar at
   the bottom middle says what it is and how far along, and carries the one next step on its right:
