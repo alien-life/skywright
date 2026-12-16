@@ -1,6 +1,6 @@
 # Skywright
 
-**Type a place. Stand inside it. Drop it into your game.**
+**Generate a Skybox. Drop it into your game.**
 
 ![The Skywright home page: a prompt box floating over a field of red roses under a burning sky, a dark tower on the horizon](docs/hero.jpg)
 
