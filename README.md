@@ -13,6 +13,11 @@ Needs Node 20 or newer. Skyboxes and settings are kept in `~/.skywright` (`--dat
 change, `--port <n>`, `--no-open`, `--help`). It listens on this machine only unless `--host`
 says otherwise.
 
+On Windows, if PowerShell answers "running scripts is disabled on this system", run the same
+command from Command Prompt, or add `.cmd` (`npx.cmd skywright`). During install, npm may warn
+that `prebuild-install` is no longer maintained: that is the SQLite driver's installer, and it is
+only a warning.
+
 Or with Docker:
 
 ```bash
