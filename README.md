@@ -94,8 +94,10 @@ The picker lists what `src/lib/providers/catalog.ts` lists, and nothing else:
   checks request shape and response parsing, not how the model treats masks and context. Expect to
   adjust `src/lib/providers/google.ts` after the first real run.
 - Scene planning and per-view checks are text/vision calls, separate from whichever model paints.
-  They run on OpenAI (`gpt-6.1-sol` / `gpt-6-luna`) when it has a working key, otherwise on Google
-  (`gemini-4-hydrogen`), so one working key of either kind gets a planned scene. With no working
+  They run on the painter's own provider when its key works: Gemini (`gemini-4-hydrogen`) for a
+  Nano Banana skybox, OpenAI (`gpt-6.1-sol` / `gpt-6-luna`) for a GPT Image one. If that provider
+  can't, the other stands in, so one working key of either kind gets a planned scene; the job's
+  log names the planner that ran. With no working
   key they are skipped and views get the generic layout clause. The Google path is written from
   Google's API reference and exercised against a local stand-in only, like the image provider was
   before its first real run; if a planning call fails while a non-OpenAI model paints, the job

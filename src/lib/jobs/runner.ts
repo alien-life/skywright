@@ -102,7 +102,7 @@ async function ensureScene(job: JobDetail, signal: AbortSignal, log: Log): Promi
   if (job.provider === "mock") {
     scene = mockPlan(job.prompt, lock);
   } else {
-    const engine = textEngine("planner");
+    const engine = textEngine("planner", job.provider);
     if (!engine) {
       await log("warn", "plan: skipped, no working API key for a planner; views get the generic layout clause");
       return null;
@@ -244,7 +244,7 @@ async function runStep(
       await log("info", `${face}: ${plan.width}x${plan.height} -> ${provider.id} generate`);
     }
 
-    const checker = job.params.verify && !!scene && provider.id !== "mock" ? textEngine("verify") : null;
+    const checker = job.params.verify && !!scene && provider.id !== "mock" ? textEngine("verify", job.provider) : null;
     const checks: ViewCheck[] = [];
     let correction: string | undefined;
     for (let attempt = 1; ; attempt++) {

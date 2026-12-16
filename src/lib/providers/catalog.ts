@@ -70,15 +70,19 @@ export interface TextEngine {
 }
 
 /**
- * Planning and checking are text/vision calls, separate from whichever model paints. They run on
- * OpenAI when it has a working key, otherwise on Google, so one working key of either kind is
- * enough to get a planned scene. Null when neither can be used.
+ * Planning and checking are text/vision calls, separate from the model that paints. They run on
+ * the same provider as the painter when that provider's key works (a Gemini plan for a Nano
+ * Banana skybox, a GPT plan for a GPT Image one), so one key and one vendor's way of describing a
+ * scene carry the whole job. If the painter's provider can't do it, the other one stands in, so
+ * a single working key of either kind still gets a planned scene. Null when neither can be used.
  */
-export function textEngine(role: "planner" | "verify"): TextEngine | null {
+export function textEngine(role: "planner" | "verify", painter?: ProviderId): TextEngine | null {
   const c = config();
-  if (c.openai.apiKey && !keyProblem("openai")) return { provider: "openai", model: role === "planner" ? c.openai.plannerModel : c.openai.verifyModel, effort: role === "planner" ? c.openai.plannerEffort : c.openai.verifyEffort };
-  if (c.google.apiKey && !keyProblem("google")) return { provider: "google", model: role === "planner" ? c.google.plannerModel : c.google.verifyModel, effort: role === "planner" ? c.google.plannerEffort : c.google.verifyEffort };
-  return null;
+  const engines: Record<"openai" | "google", TextEngine | null> = {
+    openai: c.openai.apiKey && !keyProblem("openai") ? { provider: "openai", model: role === "planner" ? c.openai.plannerModel : c.openai.verifyModel, effort: role === "planner" ? c.openai.plannerEffort : c.openai.verifyEffort } : null,
+    google: c.google.apiKey && !keyProblem("google") ? { provider: "google", model: role === "planner" ? c.google.plannerModel : c.google.verifyModel, effort: role === "planner" ? c.google.plannerEffort : c.google.verifyEffort } : null,
+  };
+  return (painter === "google" ? engines.google ?? engines.openai : engines.openai ?? engines.google);
 }
 
 export function planningAvailable(): boolean {
