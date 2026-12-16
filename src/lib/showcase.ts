@@ -34,16 +34,16 @@ export const SHOWCASE: ShowcaseSky[] = [
     "prompt": "Positive Text: a frozen lake ice field under a green aurora and stars, empty ice, no people\n\nNegative Text: lens flare, illustration, low quality, blurry, grainy, high contrast, over saturated, car, truck"
   },
   {
-    "id": "5b24d4ba",
-    "image": "/showcase/5b24d4ba.webp",
-    "model": "gemini-nano-banana-3",
-    "prompt": "Deep underwater at the heart of a sunken 1950s Art Deco metropolis, viewpoint suspended in open blue-green water between the buildings. Towering streamlined skyscrapers of riveted brass, steel and glass rise from the sea floor all around, with stepped Art Deco crowns, glowing porthole windows and huge neon signs in cursive and block lettering casting pink, gold and teal light into the water. Glass tube walkways and pipes link the towers; a pod of whales glides past high above, where faint shafts of surface light filter down. Far below, the city's foundations, kelp, barnacle-crusted pipework and a brass bathysphere on its cable. Drifting particles in the water, cinematic, photorealistic, no people."
-  },
-  {
     "id": "a688f451",
     "image": "/showcase/a688f451.webp",
     "model": "gemini-nano-banana-3",
     "prompt": "layered red-rock canyon cliffs at noon, deep blue sky, empty canyon floor, no people"
+  },
+  {
+    "id": "5b24d4ba",
+    "image": "/showcase/5b24d4ba.webp",
+    "model": "gemini-nano-banana-3",
+    "prompt": "Deep underwater at the heart of a sunken 1950s Art Deco metropolis, viewpoint suspended in open blue-green water between the buildings. Towering streamlined skyscrapers of riveted brass, steel and glass rise from the sea floor all around, with stepped Art Deco crowns, glowing porthole windows and huge neon signs in cursive and block lettering casting pink, gold and teal light into the water. Glass tube walkways and pipes link the towers; a pod of whales glides past high above, where faint shafts of surface light filter down. Far below, the city's foundations, kelp, barnacle-crusted pipework and a brass bathysphere on its cable. Drifting particles in the water, cinematic, photorealistic, no people."
   },
   {
     "id": "de2f53cd",
