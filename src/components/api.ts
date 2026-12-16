@@ -1,4 +1,5 @@
-import type { AppInfo, CreateJobInput, JobDetail, JobSummary } from "@/lib/types";
+import type { KeyProvider } from "@/lib/keys";
+import type { AppInfo, CreateJobRequest, JobDetail, JobSummary, KeyStatus } from "@/lib/types";
 
 async function call<T>(url: string, init?: RequestInit): Promise<T> {
   const res = await fetch(url, { cache: "no-store", ...init, headers: { "Content-Type": "application/json", ...init?.headers } });
@@ -7,15 +8,24 @@ async function call<T>(url: string, init?: RequestInit): Promise<T> {
   return body as T;
 }
 
+export type Keys = Record<KeyProvider, KeyStatus>;
+
 export const api = {
   info: () => call<AppInfo>("/api/info"),
   jobs: () => call<JobSummary[]>("/api/jobs"),
   job: (id: string) => call<JobDetail>(`/api/jobs/${id}`),
-  create: (input: CreateJobInput) => call<{ id: string }>("/api/jobs", { method: "POST", body: JSON.stringify(input) }),
+  create: (input: CreateJobRequest) => call<{ id: string }>("/api/jobs", { method: "POST", body: JSON.stringify(input) }),
   resume: (id: string) => call<{ ok: true }>(`/api/jobs/${id}/resume`, { method: "POST" }),
   cancel: (id: string) => call<{ ok: true }>(`/api/jobs/${id}/cancel`, { method: "POST" }),
+  feature: (id: string, featured: boolean) => call<{ ok: true }>(`/api/jobs/${id}`, { method: "PATCH", body: JSON.stringify({ featured }) }),
   remove: (id: string) => call<{ ok: true }>(`/api/jobs/${id}`, { method: "DELETE" }),
+  keys: () => call<{ keys: Keys }>("/api/settings"),
+  /** Save a key (the server checks it with the provider first, unless forced) or, with null, forget the saved one. */
+  saveKey: (provider: KeyProvider, key: string | null, force = false) =>
+    call<{ keys: Keys; verified: boolean; warning?: string }>("/api/settings", { method: "PUT", body: JSON.stringify({ provider, key, force }) }),
 };
 
 export const fileUrl = (id: string, rel: string, v?: string | number | null) =>
   `/api/jobs/${id}/files/${rel}${v != null ? `?v=${encodeURIComponent(String(v))}` : ""}`;
+
+export const exportUrl = (id: string, target: "roblox" | "cube") => `/api/jobs/${id}/export/${target}`;

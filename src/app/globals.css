@@ -1,8 +1,21 @@
 @import "tailwindcss";
 
 @theme {
-  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+  --font-sans: var(--font-jost), "Century Gothic", Futura, "Avenir Next", system-ui, sans-serif;
   --font-mono: ui-monospace, "SF Mono", "JetBrains Mono", "Cascadia Code", Menlo, Consolas, monospace;
+
+  /*
+   * The page is a skybox, edge to edge, and the interface is glass laid over it. So the roles are
+   * light-on-dark: ink is what you read (white), paper is what sits under ink on a solid control.
+   */
+  --color-ink: #ffffff;
+  --color-paper: #0b0d10;
+  --color-mute: rgb(255 255 255 / 0.74);
+  --color-faint: rgb(255 255 255 / 0.5);
+  --color-rule: rgb(255 255 255 / 0.24);
+  --color-wash: rgb(255 255 255 / 0.09);
+  /* reserved for things that went wrong */
+  --color-alert: #ff6b78;
 }
 
 :root {
@@ -10,13 +23,80 @@
 }
 
 body {
-  background: var(--color-zinc-950);
-  color: var(--color-zinc-300);
+  background: var(--color-paper);
+  color: var(--color-ink);
+}
+
+/*
+ * Glass: a dark tint and a blur of whatever sky is behind. Dark rather than milky, so white text
+ * holds its contrast over a bright sky as well as a night one. Corners stay square.
+ */
+.glass {
+  background: rgb(10 12 16 / 0.44);
+  -webkit-backdrop-filter: blur(22px) saturate(1.5);
+  backdrop-filter: blur(22px) saturate(1.5);
+}
+
+/* for text-heavy panels and dialogs, where the picture behind must not compete */
+.glass-strong {
+  background: rgb(10 12 16 / 0.74);
+  -webkit-backdrop-filter: blur(30px) saturate(1.4);
+  backdrop-filter: blur(30px) saturate(1.4);
+}
+
+/* one focus ring everywhere; a control that draws its own focus state opts out with outline-none */
+:focus-visible:not(.outline-none) {
+  outline: 2px solid var(--color-ink);
+  outline-offset: 2px;
+}
+
+::selection {
+  background: var(--color-ink);
+  color: var(--color-paper);
+}
+
+/* native menus and number spinners can't be glass; keep them dark and legible */
+option {
+  background: var(--color-paper);
+  color: var(--color-ink);
 }
 
 /* transparency backdrop for edit canvases */
 .checker {
-  background-color: #18181b;
-  background-image: conic-gradient(#27272a 25%, transparent 0 50%, #27272a 0 75%, transparent 0);
+  background-color: #1a1d22;
+  background-image: conic-gradient(#2c3037 25%, transparent 0 50%, #2c3037 0 75%, transparent 0);
   background-size: 16px 16px;
+}
+
+/* a view that is being painted right now */
+.hatch {
+  background-image: repeating-linear-gradient(135deg, var(--color-ink) 0 1px, transparent 1px 7px);
+  background-size: 200% 200%;
+  animation: hatch 1.2s linear infinite;
+}
+
+@keyframes hatch {
+  to {
+    background-position: 9.9px 0;
+  }
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+.rise {
+  animation: rise 0.3s ease-out both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rise,
+  .hatch,
+  .animate-pulse,
+  .animate-spin {
+    animation: none;
+  }
 }

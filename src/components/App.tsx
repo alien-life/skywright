@@ -1,24 +1,32 @@
 "use client";
 
-import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import type { AppInfo, JobDetail, JobSummary } from "@/lib/types";
-import { api } from "./api";
-import { JobDetailView } from "./JobDetailView";
-import { JobList } from "./JobList";
-import { NewJobForm } from "./NewJobForm";
-import { Panel } from "./ui";
+import { api, fileUrl } from "./api";
+import { Composer, type Draft } from "./Composer";
+import { Gallery } from "./Gallery";
+import { KeysDialog } from "./KeysDialog";
+import { PanoViewer } from "./PanoViewer";
+import { SkyboxPage } from "./SkyboxPage";
+import { Alert, Button, caps, Icon, Logo } from "./ui";
 
 const isActive = (s: string) => s === "queued" || s === "running";
 
-/** The selected job lives in the URL hash so it survives reloads and can be linked. */
+/** The open skybox lives in the URL hash so it survives reloads and can be linked. */
+const readHash = () => window.location.hash.slice(1) || null;
+function open(id: string | null) {
+  // pushState, so the browser's back button returns from a skybox to the list
+  history.pushState(null, "", id ? `#${id}` : location.pathname);
+  window.dispatchEvent(new HashChangeEvent("hashchange"));
+  window.scrollTo(0, 0);
+}
 function subscribeHash(cb: () => void) {
   window.addEventListener("hashchange", cb);
-  return () => window.removeEventListener("hashchange", cb);
-}
-const readHash = () => window.location.hash.slice(1) || null;
-function selectJob(id: string | null) {
-  history.replaceState(null, "", id ? `#${id}` : location.pathname);
-  window.dispatchEvent(new HashChangeEvent("hashchange"));
+  window.addEventListener("popstate", cb);
+  return () => {
+    window.removeEventListener("hashchange", cb);
+    window.removeEventListener("popstate", cb);
+  };
 }
 
 /** Poll `fn` every `ms` while `enabled`; the interval is cleared on unmount / change. */
@@ -30,14 +38,26 @@ function usePoll(fn: () => void, ms: number, enabled = true) {
   }, [fn, ms, enabled]);
 }
 
+/**
+ * Two screens, one job each: the home screen is for describing a sky (and finding earlier ones),
+ * a skybox's own screen is for looking at it and taking it somewhere.
+ */
 export function App() {
   const [info, setInfo] = useState<AppInfo | null>(null);
   const [bootError, setBootError] = useState<string | null>(null);
-  const [jobs, setJobs] = useState<JobSummary[]>([]);
+  const [jobs, setJobs] = useState<JobSummary[] | null>(null);
   const selected = useSyncExternalStore(subscribeHash, readHash, () => null);
   const [loaded, setJob] = useState<JobDetail | null>(null);
+  const [missing, setMissing] = useState<string | null>(null);
   const job = loaded?.id === selected ? loaded : null;
+  const [draft, setDraft] = useState<{ key: number; value: Draft } | null>(null);
+  const [keysOpen, setKeysOpen] = useState(false);
   const [now, setNow] = useState(() => Date.now());
+  const [heroPick] = useState(() => Math.random());
+
+  const refreshInfo = useCallback(() => {
+    api.info().then(setInfo).catch((e) => setBootError((e as Error).message));
+  }, []);
 
   const refreshJobs = useCallback(() => {
     api.jobs().then(setJobs).catch(() => {});
@@ -45,70 +65,147 @@ export function App() {
 
   const refreshJob = useCallback(() => {
     if (!selected) return;
-    api.job(selected).then(setJob).catch(() => setJob(null));
+    api.job(selected).then(setJob).catch((e) => {
+      if ((e as Error).message === "not found") setMissing(selected);
+    });
   }, [selected]);
 
   useEffect(() => {
-    api.info().then(setInfo).catch((e) => setBootError((e as Error).message));
+    refreshInfo();
     refreshJobs();
-  }, [refreshJobs]);
+  }, [refreshInfo, refreshJobs]);
 
   useEffect(refreshJob, [refreshJob]);
 
-  const anyActive = jobs.some((j) => isActive(j.status));
+  const anyActive = !!jobs?.some((j) => isActive(j.status));
   const jobActive = !!job && isActive(job.status);
   usePoll(refreshJobs, anyActive ? 2000 : 10000);
   usePoll(refreshJob, 1500, jobActive);
   usePoll(useCallback(() => setNow(Date.now()), []), 1000, jobActive || anyActive);
 
-  // when the selected job finishes, pull the final state once more
+  // when the open skybox finishes, pull its final state once more
   useEffect(() => {
-    const s = jobs.find((j) => j.id === selected);
+    const s = jobs?.find((j) => j.id === selected);
     if (s && job && s.status !== job.status) refreshJob();
   }, [jobs, selected, job, refreshJob]);
 
-  const openai = info?.providers.find((p) => p.id === "openai");
+  const modelLabel = useCallback((id: string) => info?.models.find((m) => m.id === id)?.label ?? id, [info]);
+  const goHome = () => open(null);
+
+  // The home page's backdrop: one finished skybox, chosen at random per visit from the ones marked
+  // for it, or from all of them until some are marked. Test patterns never qualify.
+  const hero = useMemo(() => {
+    const done = (jobs ?? []).filter((j) => j.status === "completed" && j.provider !== "mock");
+    const pool = done.some((j) => j.featured) ? done.filter((j) => j.featured) : done;
+    return pool.length ? pool[Math.floor(heroPick * pool.length)] : null;
+  }, [jobs, heroPick]);
+  const openKeys = () => setKeysOpen(true);
+  const keysNeedAttention = !!info && (info.keyProblems.length > 0 || !info.models.some((m) => m.available && m.provider !== "mock"));
 
   return (
-    <div className="flex h-full flex-col">
-      <header className="flex items-center gap-3 border-b border-zinc-800 px-4 py-2">
-        <span className="font-mono text-sm font-semibold tracking-tight text-zinc-100">skyboxgen</span>
-        <span className="hidden font-mono text-[11px] text-zinc-500 sm:inline">prompt → 6 coherent cube faces → equirect</span>
-        <span className="ml-auto flex items-center gap-2 font-mono text-[11px]">
-          {openai && (
-            <span className={openai.available ? "text-emerald-400" : "text-amber-500"}>
-              openai: {openai.available ? openai.model : "unavailable"}
-            </span>
-          )}
-          {bootError && <span className="text-red-400">api: {bootError}</span>}
-        </span>
+    <div className="relative flex min-h-full flex-col">
+      {/* Home: the world you land in. A skybox's own page brings its own. */}
+      {!selected && hero && (
+        <div className="fixed inset-0 z-0">
+          <PanoViewer key={hero.id} ambient src={fileUrl(hero.id, "equirect.jpg", hero.rev)} />
+          {/* a light scrim so the headline reads over any sky; the glass panels do the rest */}
+          <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/55 via-transparent to-black/25" />
+        </div>
+      )}
+
+      <header className="glass sticky top-0 z-30 border-b border-rule">
+        <div className="mx-auto flex h-16 max-w-[1500px] items-center gap-4 px-5 sm:gap-6 sm:px-8">
+          <button type="button" onClick={goHome} className="flex items-center gap-2.5 text-sm font-bold uppercase tracking-[0.1em] sm:gap-3 sm:text-lg sm:tracking-[0.12em]">
+            <Logo />
+            SkyboxGen
+          </button>
+          <nav className="ml-auto flex items-center gap-4 whitespace-nowrap sm:gap-5">
+            <button type="button" onClick={openKeys} className="flex items-center gap-2 text-sm font-semibold tracking-wide underline-offset-4 hover:underline">
+              {keysNeedAttention && <span className="size-2 bg-alert" title={info?.keyProblems.length ? "A key was rejected" : "No API key yet"} />}
+              API keys
+            </button>
+            {selected && (
+              <Button size="sm" tone="primary" onClick={() => { setDraft(null); goHome(); }}>
+                <Icon.plus />
+                <span>
+                  New<span className="hidden sm:inline"> skybox</span>
+                </span>
+              </Button>
+            )}
+          </nav>
+        </div>
       </header>
 
-      <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
-        <aside className="flex w-full shrink-0 flex-col gap-3 border-zinc-800 p-3 lg:h-full lg:w-[23rem] lg:overflow-y-auto lg:border-r">
-          <Panel title="new skybox">
-            {info ? <NewJobForm info={info} onCreated={(id) => { selectJob(id); refreshJobs(); }} /> : <p className="font-mono text-xs text-zinc-600">loading…</p>}
-          </Panel>
-          <Panel title={`jobs (${jobs.length})`} className="min-h-0">
-            <JobList jobs={jobs} selected={selected} onSelect={selectJob} now={now} />
-          </Panel>
-        </aside>
+      {bootError && (
+        <div className="relative z-10 mx-auto w-full max-w-6xl px-5 pt-6 sm:px-8">
+          <Alert className="glass-strong">Can&apos;t reach the server. {bootError}</Alert>
+        </div>
+      )}
 
-        <main className="min-w-0 flex-1 p-3 lg:overflow-y-auto">
-          {job ? (
-            <JobDetailView
-              job={job}
-              now={now}
-              onChanged={() => { refreshJob(); refreshJobs(); }}
-              onDeleted={() => { selectJob(null); refreshJobs(); }}
-            />
-          ) : (
-            <div className="grid h-full min-h-64 place-items-center font-mono text-xs text-zinc-600">
-              {selected ? "loading job…" : "select a job or generate a new skybox"}
-            </div>
-          )}
+      {selected ? (
+        job && info ? (
+          <SkyboxPage
+            key={job.id}
+            job={job}
+            now={now}
+            modelLabel={modelLabel}
+            lookLabel={info.looks.find((l) => l.id === job.params.look && l.id !== "auto")?.label ?? null}
+            onBack={goHome}
+            onChanged={() => { refreshJob(); refreshJobs(); }}
+            onDeleted={() => { goHome(); refreshJobs(); }}
+            onOpen={(id) => { refreshJobs(); open(id); }}
+            onEditPrompt={() => { setDraft({ key: Date.now(), value: { prompt: job.prompt, model: job.model, quality: job.quality, look: job.params.look } }); goHome(); }}
+            onOpenKeys={openKeys}
+          />
+        ) : (
+          <main className="grid min-h-64 flex-1 place-items-center text-mute">
+            {missing === selected ? (
+              <span className="flex flex-col items-center gap-4">
+                This skybox doesn&apos;t exist any more.
+                <Button onClick={goHome}>Back to your skyboxes</Button>
+              </span>
+            ) : (
+              "Loading…"
+            )}
+          </main>
+        )
+      ) : (
+        // pointer-events-none: anywhere that isn't a panel, a drag turns the world behind
+        <main className="pointer-events-none relative z-10 flex-1 pb-24">
+          <div className="mx-auto w-full max-w-6xl px-5 sm:px-8">
+            {/* headline and prompt box sit together in the middle of the window, with the world all around them */}
+            <section className="relative flex min-h-[calc(100svh-4rem)] flex-col items-center justify-center py-16 text-center">
+              <h1 className="max-w-4xl text-balance text-5xl font-bold leading-[1.02] tracking-tight drop-shadow-[0_2px_24px_rgb(0_0_0/0.45)] sm:text-7xl">What sky do you want to stand under?</h1>
+              <p className="mt-5 max-w-2xl text-balance text-lg leading-relaxed text-ink/90 drop-shadow-[0_1px_12px_rgb(0_0_0/0.5)]">Describe a place. You get a seamless 360° skybox, ready for Roblox, Unity or Unreal.</p>
+              <div className="pointer-events-auto mt-10 w-full max-w-4xl text-left">
+                {info ? (
+                  <Composer key={draft?.key ?? 0} info={info} initial={draft?.value} onCreated={(id) => { setDraft(null); refreshJobs(); open(id); }} onOpenKeys={openKeys} />
+                ) : (
+                  !bootError && <div className="glass h-56 animate-pulse border border-rule" />
+                )}
+              </div>
+              {hero && (
+                <button type="button" onClick={() => open(hero.id)} className={`glass pointer-events-auto absolute bottom-5 right-0 flex h-10 items-center gap-2 border border-rule px-4 transition-colors hover:bg-ink hover:text-paper ${caps}`}>
+                  Stand in this one
+                  <Icon.chevron />
+                </button>
+              )}
+            </section>
+
+            {jobs && jobs.length > 0 && (
+              <section className="glass-strong pointer-events-auto mt-10 border border-rule p-5 sm:p-8">
+                <div className="mb-6 flex items-baseline justify-between">
+                  <h2 className="text-3xl font-bold tracking-tight">Your skyboxes</h2>
+                  <span className={`${caps} text-mute`}>{jobs.length}</span>
+                </div>
+                <Gallery jobs={jobs} modelLabel={modelLabel} onSelect={open} now={now} />
+              </section>
+            )}
+          </div>
         </main>
-      </div>
+      )}
+
+      <KeysDialog open={keysOpen} onClose={() => setKeysOpen(false)} onChanged={refreshInfo} />
     </div>
   );
 }
