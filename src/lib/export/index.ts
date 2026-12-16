@@ -12,7 +12,7 @@ export class BadExport extends Error {}
 export const EXPORT_TARGETS = ["roblox", "cube", "hdr", "rbxmx"] as const;
 export type ExportTarget = (typeof EXPORT_TARGETS)[number];
 
-const CUBE_README = `SkyboxGen cube faces
+const CUBE_README = `Skywright cube faces
 ====================
 
 Six square images of one 360° environment, each a 90° view from the same point:

@@ -91,7 +91,7 @@ async function uploadImage(a: { apiKey: string; creator: RobloxCreator }, name: 
       // Image, not Decal: a decal id doesn't load in a texture property
       assetType: "Image",
       displayName: name,
-      description: "Skybox face made with SkyboxGen",
+      description: "Skybox face made with Skywright",
       // expectedPrice 0: the upload fails rather than ever charging the account
       creationContext: { creator: a.creator.type === "group" ? { groupId: a.creator.id } : { userId: a.creator.id }, expectedPrice: 0 },
     }),
@@ -141,7 +141,7 @@ export async function sendToRoblox(job: { id: string }): Promise<RobloxAssets> {
   const a = account();
   if (!a) throw new Error("Roblox isn't connected yet");
   const faces = await robloxFaces(job.id);
-  const ids = await Promise.all(faces.map((f) => uploadImage(a, `SkyboxGen ${job.id.slice(0, 8)} ${f.property.replace("Skybox", "")}`, f.png)));
+  const ids = await Promise.all(faces.map((f) => uploadImage(a, `Skywright ${job.id.slice(0, 8)} ${f.property.replace("Skybox", "")}`, f.png)));
   const assets = Object.fromEntries(faces.map((f, i) => [f.property, ids[i]])) as RobloxAssets;
   db().prepare("UPDATE jobs SET roblox_assets = ? WHERE id = ?").run(JSON.stringify(assets), job.id);
   return assets;

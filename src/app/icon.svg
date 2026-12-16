@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
-  <!-- SkyboxGen: a crescent moon and three stars on a night-sky square. Square corners, like the rest of the interface. -->
+  <!-- Skywright: a crescent moon and three stars on a night-sky square. Square corners, like the rest of the interface. -->
   <rect width="32" height="32" fill="#0b0d10"/>
   <!-- the crescent: a disc with a second disc bitten out of its upper right -->
   <mask id="bite">

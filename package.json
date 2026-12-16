@@ -1,10 +1,10 @@
 {
-  "name": "skyboxgen",
+  "name": "skywright",
   "version": "0.1.0",
   "description": "Describe a place, get a seamless 360° skybox for Roblox, Unity or Unreal. Runs locally with your own API keys.",
   "private": true,
   "bin": {
-    "skyboxgen": "bin/skyboxgen.mjs"
+    "skywright": "bin/skywright.mjs"
   },
   "files": [
     "bin",
@@ -25,7 +25,7 @@
   "scripts": {
     "dev": "next dev",
     "build": "next build",
-    "start": "node bin/skyboxgen.mjs",
+    "start": "node bin/skywright.mjs",
     "lint": "eslint",
     "verify": "tsx scripts/verify-geometry.ts",
     "verify:export": "tsx scripts/verify-export.ts",

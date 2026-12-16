@@ -118,7 +118,7 @@ export function App() {
         <div className="mx-auto flex h-16 max-w-[1500px] items-center gap-4 px-5 sm:gap-6 sm:px-8">
           <button type="button" onClick={goHome} className="flex items-center gap-2.5 text-sm font-bold uppercase tracking-[0.1em] sm:gap-3 sm:text-lg sm:tracking-[0.12em]">
             <Logo />
-            SkyboxGen
+            Skywright
           </button>
           <nav className="ml-auto flex items-center gap-4 whitespace-nowrap sm:gap-5">
             <button type="button" onClick={openKeys} className="flex items-center gap-2 text-sm font-semibold tracking-wide underline-offset-4 hover:underline">

@@ -50,7 +50,7 @@ export function quarterTurn(rgb: Uint8Array, size: number, turn: RobloxFace["tur
 }
 
 /** Command-bar script that builds the Sky object once the six images have asset IDs. */
-export const APPLY_SCRIPT = `-- SkyboxGen: apply a skybox in Roblox Studio.
+export const APPLY_SCRIPT = `-- Skywright: apply a skybox in Roblox Studio.
 --
 -- 1. Publish the place (File > Publish to Roblox), then open View > Asset Manager
 --    and bulk-import the six Skybox*.png files from this folder.
@@ -85,7 +85,7 @@ for _, child in Lighting:GetChildren() do
 end
 
 local sky = Instance.new("Sky")
-sky.Name = "SkyboxGen"
+sky.Name = "Skywright"
 for face, id in IDS do
 	sky[face] = "rbxassetid://" .. id
 end
@@ -95,12 +95,12 @@ sky.StarCount = 0
 sky.SkyboxOrientation = Vector3.new(0, YAW, 0)
 sky.Parent = Lighting
 
-ChangeHistoryService:SetWaypoint("Apply SkyboxGen sky")
-print("SkyboxGen sky applied")
+ChangeHistoryService:SetWaypoint("Apply Skywright sky")
+print("Skywright sky applied")
 `;
 
 export function robloxReadme(prompt: string, size: number): string {
-  return `SkyboxGen skybox for Roblox
+  return `Skywright skybox for Roblox
 ===========================
 
 "${prompt.replace(/\s+/g, " ").slice(0, 300)}"

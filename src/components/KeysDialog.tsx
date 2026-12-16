@@ -140,7 +140,7 @@ function RobloxRow({ status, onSaved }: { status: RobloxStatus; onSaved: (s: Rob
         </a>
       </div>
       <p className="mt-1 text-sm text-mute">
-        Optional. Roblox only shows images that live on Roblox, so to give you one file that becomes the sky, SkyboxGen uploads the six images to your account. Create an API key with the{" "}
+        Optional. Roblox only shows images that live on Roblox, so to give you one file that becomes the sky, Skywright uploads the six images to your account. Create an API key with the{" "}
         <strong className="font-semibold text-ink">Assets</strong> API and <strong className="font-semibold text-ink">Read</strong> and <strong className="font-semibold text-ink">Write</strong>.
       </p>
       <p className="mt-3 flex items-center gap-2 text-sm">

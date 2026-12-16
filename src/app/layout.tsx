@@ -6,7 +6,7 @@ import "./globals.css";
 const jost = localFont({ src: "./fonts/jost.woff2", variable: "--font-jost", weight: "100 900", display: "swap" });
 
 export const metadata: Metadata = {
-  title: "SkyboxGen",
+  title: "Skywright",
   description: "Describe a place and get a seamless 360° skybox, ready for Roblox, Unity or Unreal.",
 };
 

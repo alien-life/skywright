@@ -1,4 +1,4 @@
-# SkyboxGen
+# Skywright
 
 Describe a place → six coherent cube faces (OpenAI GPT Image or Google Nano Banana) → a seamless
 360° skybox, exported for Roblox, as a panorama, or as a cube map.
@@ -6,10 +6,10 @@ Describe a place → six coherent cube faces (OpenAI GPT Image or Google Nano Ba
 Next.js 16 (App Router, Turbopack) · Tailwind CSS 4 · SQLite. One process and one data folder: no database server.
 
 ```bash
-npx skyboxgen               # starts on http://localhost:3000 and opens your browser
+npx skywright               # starts on http://localhost:3000 and opens your browser
 ```
 
-Needs Node 20 or newer. Skyboxes and settings are kept in `~/.skyboxgen` (`--data <dir>` to
+Needs Node 20 or newer. Skyboxes and settings are kept in `~/.skywright` (`--data <dir>` to
 change, `--port <n>`, `--no-open`, `--help`). It listens on this machine only unless `--host`
 says otherwise.
 

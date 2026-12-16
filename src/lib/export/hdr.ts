@@ -43,7 +43,7 @@ function rle(src: Uint8Array, out: number[]): void {
 /** Packed sRGB RGB -> a complete .hdr file. */
 export function encodeHdr(rgb: Uint8Array, width: number, height: number): Buffer {
   if (width < 8 || width > 32767) throw new Error(`hdr: width ${width} can't be run-length encoded`);
-  const header = Buffer.from(`#?RADIANCE\nSOFTWARE=SkyboxGen\nFORMAT=32-bit_rle_rgbe\n\n-Y ${height} +X ${width}\n`, "ascii");
+  const header = Buffer.from(`#?RADIANCE\nSOFTWARE=Skywright\nFORMAT=32-bit_rle_rgbe\n\n-Y ${height} +X ${width}\n`, "ascii");
   const chunks: Buffer[] = [header];
   const r = new Uint8Array(width), g = new Uint8Array(width), b = new Uint8Array(width), e = new Uint8Array(width);
   for (let y = 0; y < height; y++) {

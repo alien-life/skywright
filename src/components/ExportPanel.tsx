@@ -97,7 +97,7 @@ export function ExportPanel({ job, onOpenKeys, onChanged, keysVersion }: { job: 
       {taken === "roblox" && roblox && !roblox.connected && (
         <div className={note}>
           <p className={caps}>Connect Roblox once</p>
-          <p className="mt-2">Roblox only shows images that live on Roblox, so a sky can&apos;t arrive as one file with the pictures inside. Connect your account and SkyboxGen uploads the six images for you, then gives you a single Sky file.</p>
+          <p className="mt-2">Roblox only shows images that live on Roblox, so a sky can&apos;t arrive as one file with the pictures inside. Connect your account and Skywright uploads the six images for you, then gives you a single Sky file.</p>
           <Button size="sm" tone="primary" className="mt-3" onClick={onOpenKeys}>
             Connect Roblox
           </Button>

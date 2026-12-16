@@ -1,7 +1,7 @@
 // Runs after `next build` when the npm package is packed.
 //
 // The build records the absolute path of the folder it was built in (the server needs
-// .next/required-server-files.json to exist, but when started through bin/skyboxgen.mjs it is
+// .next/required-server-files.json to exist, but when started through bin/skywright.mjs it is
 // told where the app is and doesn't use those paths). A published package shouldn't carry the
 // directory layout of the machine that built it, so swap it for a neutral placeholder.
 import { readFileSync, writeFileSync } from "node:fs";
@@ -15,7 +15,7 @@ for (const file of [".next/required-server-files.json", ".next/required-server-f
   let text = readFileSync(full, "utf8");
   for (const v of variants) {
     swapped += text.split(v).length - 1;
-    text = text.split(v).join("/skyboxgen");
+    text = text.split(v).join("/skywright");
   }
   writeFileSync(full, text);
 }

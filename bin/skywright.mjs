@@ -1,10 +1,10 @@
 #!/usr/bin/env node
-// SkyboxGen launcher: starts the app on this machine and opens it in the browser.
+// Skywright launcher: starts the app on this machine and opens it in the browser.
 //
-//   npx skyboxgen                 start on http://localhost:3000 (or the next free port)
-//   npx skyboxgen --port 4000     pick the port
-//   npx skyboxgen --data ./sky    keep skyboxes and settings in ./sky instead of ~/.skyboxgen
-//   npx skyboxgen --no-open       don't open a browser window
+//   npx skywright                 start on http://localhost:3000 (or the next free port)
+//   npx skywright --port 4000     pick the port
+//   npx skywright --data ./sky    keep skyboxes and settings in ./sky instead of ~/.skywright
+//   npx skywright --no-open       don't open a browser window
 import { spawn } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { createServer } from "node:http";
@@ -17,14 +17,14 @@ import { parseArgs } from "node:util";
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const pkg = JSON.parse(readFileSync(path.join(root, "package.json"), "utf8"));
 
-const HELP = `SkyboxGen ${pkg.version}
+const HELP = `Skywright ${pkg.version}
 Describe a place, get a seamless 360° skybox. Runs on this machine with your own API keys.
 
-Usage: skyboxgen [options]
+Usage: skywright [options]
 
   -p, --port <n>    port to listen on (default 3000, or the next free one)
       --host <h>    address to listen on (default 127.0.0.1: this machine only)
-      --data <dir>  where skyboxes and settings are kept (default ~/.skyboxgen)
+      --data <dir>  where skyboxes and settings are kept (default ~/.skywright)
       --no-open     don't open a browser window
   -v, --version     print the version
   -h, --help        this text
@@ -53,7 +53,7 @@ if (args.version) { console.log(pkg.version); process.exit(0); }
 
 const [major] = process.versions.node.split(".").map(Number);
 if (major < 20) {
-  console.error(`SkyboxGen needs Node 20 or newer; this is ${process.versions.node}.`);
+  console.error(`Skywright needs Node 20 or newer; this is ${process.versions.node}.`);
   process.exit(1);
 }
 
@@ -66,7 +66,7 @@ if (!Number.isInteger(wanted) || wanted < 1 || wanted > 65535) {
 
 process.env.NODE_ENV = "production";
 process.env.NEXT_TELEMETRY_DISABLED ??= "1";
-process.env.DATA_DIR = path.resolve(args.data ?? process.env.DATA_DIR ?? path.join(os.homedir(), ".skyboxgen"));
+process.env.DATA_DIR = path.resolve(args.data ?? process.env.DATA_DIR ?? path.join(os.homedir(), ".skywright"));
 
 // The build refers to modules it leaves outside the bundle (the native ones: the SQLite driver
 // and the image library) by a generated alias, "<package>-<16 hex digits>", that only exists as a
@@ -116,13 +116,13 @@ try {
   const server = createServer(app.getRequestHandler());
   const port = await listen(server, wanted, args.port ? 0 : 20);
   const url = `http://${host === "0.0.0.0" || host === "127.0.0.1" ? "localhost" : host}:${port}`;
-  console.log(`\n  SkyboxGen ${pkg.version} is running at ${url}`);
+  console.log(`\n  Skywright ${pkg.version} is running at ${url}`);
   console.log(`  Skyboxes and settings are kept in ${process.env.DATA_DIR}`);
   console.log("  Press Ctrl+C to stop.\n");
   if (!args["no-open"]) openBrowser(url);
   for (const sig of ["SIGINT", "SIGTERM"]) process.on(sig, () => server.close(() => process.exit(0)) && setTimeout(() => process.exit(0), 1500).unref());
 } catch (err) {
-  if (err.code === "EADDRINUSE") console.error(`Port ${wanted} is already in use. Try: skyboxgen --port ${wanted + 1}`);
-  else console.error(`SkyboxGen couldn't start: ${err.message}`);
+  if (err.code === "EADDRINUSE") console.error(`Port ${wanted} is already in use. Try: skywright --port ${wanted + 1}`);
+  else console.error(`Skywright couldn't start: ${err.message}`);
   process.exit(1);
 }
