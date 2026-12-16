@@ -1,14 +1,132 @@
 # SkyboxGen
 
-Prompt → six coherent cube faces (OpenAI `gpt-image-2.x`) → seamless equirectangular skybox.
+Describe a place → six coherent cube faces (OpenAI GPT Image or Google Nano Banana) → a seamless
+360° skybox, exported for Roblox, as a panorama, or as a cube map.
 
 Next.js 16 (App Router, Turbopack) · Tailwind CSS 4 · MySQL 8.4 · Docker Compose.
 
 ```bash
-cp .env.example .env        # set OPENAI_API_KEY (leave empty to use the offline mock provider)
+cp .env.example .env        # keys are optional here: they can be entered in the app
 docker compose up -d --build
 open http://127.0.0.1:3000
 ```
+
+Then open **API keys** (top right) and paste an OpenAI and/or Google key. With no key at all, only
+the offline test pattern can be painted.
+
+## Using it
+
+Two screens, one job each.
+
+- **Home** is for describing a sky. One prompt box, example prompts, and four choices: look, model,
+  quality (hidden for models that have no such setting) and where the sun is (automatic, or drag it
+  on a strip of the panorama). Behind the headline a finished skybox turns slowly: one picked at
+  random per visit from those ticked "show behind the home page headline" on their own page, or
+  from all finished ones until some are ticked. Everything else has a default and sits behind *Advanced*. Earlier
+  skyboxes are listed underneath.
+- **A skybox's page** is that skybox, filling the window, with nothing at the sides. One bar at
+  the bottom middle says what it is and how far along, and carries the one next step on its right:
+  *Stop* while it paints, *Export* once it is ready (the destinations open above it), *Try again*
+  if it didn't finish. While it paints you stand in a room of six gridded walls that fill in with
+  their pictures as each view finishes, and you can look around the whole time. *How this was
+  made*, further down, opens the engineering detail: settings, scene plan, every view's canvas,
+  mask, prompt and checks, and the log.
+
+The page is a skybox, edge to edge, and the interface is glass laid over it: dark-tinted, blurred
+panels with hairline borders and square corners, white type in one geometric typeface (Jost,
+self-hosted from `src/app/fonts`), no accent colour. On the home page the world behind is a
+finished skybox turning slowly (a mouse drag looks around); on a skybox's page it is that skybox,
+filling the window, with the panels floating on it. Tokens and the two glass classes are in
+`src/app/globals.css`, primitives in `src/components/ui.tsx`.
+
+Exports are offered by destination rather than by file format:
+
+| | you get |
+|---|---|
+| Roblox | zip: `SkyboxFt/Bk/Lf/Rt/Up/Dn.png`, `ApplySkybox.luau`, `README.txt` |
+| Unity, Unreal, Blender, Godot | `equirect.png` (2:1 lat-long panorama; a smaller JPG is one click further) |
+| Cube map | zip: `front/right/back/left/up/down.png`, `README.txt` |
+
+## API keys
+
+Keys can come from the environment or be entered in the app under **API keys**; a key entered in
+the app wins, and takes effect immediately without a restart.
+
+- A key is checked with its provider (a free "list models" call) before it is saved. A key the
+  provider rejects is refused on the spot instead of failing a job minutes later. If the provider
+  can't be reached, the key is saved unverified and the dialog says so.
+- Saved keys live in the `settings` table of the app's MySQL database, in plain text, which is the
+  same level of protection as `.env`. They are never sent back to the browser: the API reports only
+  where a key comes from and its last four characters.
+- `GET`/`PUT /api/settings` has no login in front of it. That is fine while the app is bound to
+  `127.0.0.1` (the default); put authentication in front before exposing it to a network.
+
+## Models
+
+The picker lists what `src/lib/providers/catalog.ts` lists, and nothing else:
+
+| model | provider | needs |
+|---|---|---|
+| `gpt-image-2.6-sunburst`, `gpt-image-2.6-flare` | OpenAI Images API | an OpenAI key |
+| `gpt-image-2.5-sunburst` (default) | OpenAI Images API | an OpenAI key |
+| `gemini-nano-banana-3` | Gemini Interactions API | a Google key |
+| `mock-test-pattern` | offline | – |
+
+- "Astra" (`gpt-6.3-astra`, the model in ChatGPT) is a text model: it makes images by calling a GPT
+  Image model as a tool, and the Images API does not accept it. Picking GPT Image 2.6 here uses the
+  same image models directly, with this pipeline's own per-view prompts and masks.
+- The default stays on 2.5 Sunburst, which is what the pipeline was tuned on. 2.6 uses the same
+  request shape but has not been run through this pipeline yet.
+- **Nano Banana 3 is written from Google's API reference and has not been run against the live
+  service.** Conditioned views use its mask editing (base image + black/white mask, white =
+  paint). It has been exercised only against a local stand-in built from the same reference, which
+  checks request shape and response parsing, not how the model treats masks and context. Expect to
+  adjust `src/lib/providers/google.ts` after the first real run.
+- Scene planning and per-view checks are text/vision calls, separate from whichever model paints.
+  They run on OpenAI (`gpt-6.1-sol` / `gpt-6-luna`) when it has a working key, otherwise on Google
+  (`gemini-4-hydrogen`), so one working key of either kind gets a planned scene. With no working
+  key they are skipped and views get the generic layout clause. The Google path is written from
+  Google's API reference and exercised against a local stand-in only, like the image provider was
+  before its first real run; if a planning call fails while a non-OpenAI model paints, the job
+  carries on unplanned and says so in its log.
+
+What the planner is and isn't allowed to do, learned from a planned ocean scene whose waterline
+sagged while the same prompt, unplanned, came out level:
+
+- It places what the prompt asks for and does not invent subjects to fill empty directions.
+- It is held to short fields, because every word is repeated to the painter in all six views.
+- It never describes the horizon or camera tilt; rough water and hills are foreground shapes.
+- In a planned prompt the geometry block comes last and says it overrides the rest.
+- The checker measures the horizon in the four side views (percent from the top, and whether it
+  is level). More than 8% off the centre line, or tilted, is a violation and the view is repainted
+  once, like a duplicated landmark.
+
+### Looks
+
+A look is a style directive (`src/lib/looks.ts`): As described, Photoreal, Anime, Cartoon,
+Painterly, Low-poly. It goes to the planner, which writes the one style line all six views share
+and describes every subject in that style, so the look holds around the whole sphere; it wins over
+any style the prompt implies. Without a plan the directive is appended to each view's prompt
+instead. Adding a look is one entry in that file.
+
+## Roblox export
+
+Roblox's `Sky` takes six textures, and its conventions differ from the usual cube map in two ways,
+both handled by the export (`src/lib/export/roblox.ts`):
+
+- The ring runs the other way: facing `SkyboxFt`, the image on your right is `SkyboxLf`. Our right
+  face is exported as `SkyboxLf`, our left as `SkyboxRt`.
+- `SkyboxUp` and `SkyboxDn` are turned a quarter turn (counter-clockwise and clockwise from ours).
+
+This follows Roblox's own recipe (devforum "Custom Skyboxes 101": pz→Bk, nz→Ft, nx→Lf, px→Rt,
+py→Up turned 90° CW, ny→Dn turned 90° CCW), with our forward view on `SkyboxFt`.
+`npm run verify:export` checks the export against that recipe and checks that the folded cube is
+seamless on all 12 edges. **It has not been loaded in Roblox Studio from here.** The quickest
+confirmation is to export a *Test pattern* skybox: its grid lines must run unbroken across every
+edge of the sky, and the red marker is on the forward face.
+
+Faces are exported at the job's face size (1024 px by default). The Luau script creates the `Sky`,
+hides Roblox's own sun, moon and stars, and has a `YAW` setting to turn the sky.
 
 ## Pipeline
 
@@ -140,56 +258,66 @@ each canvas camera. It checks:
 - **tone matching**: with a per-face tint standing in for model drift, the overlap residual must drop by more than 65%
 
 A half-pixel registration error fails the check. The tinted images it writes show the blend bands.
-The mock provider is also selectable in the UI to exercise the whole stack for free.
+The mock provider is the *Test pattern* model in the picker, which exercises the whole stack for free.
 
-## UI
+## Viewer and inspector
 
-- 360° WebGL viewer with a cube-seam overlay and F/R/B/L/U/D jumps. The equirect and cube-net tabs show the flat outputs.
-- A live preview after every stage.
-- Pipeline graph per stage. Click a view to see the exact canvas, mask and prompt sent, plus the raw model output with the face region outlined.
-- Per-step timings, attempts, token usage and errors, and an event log.
-- Cancel, and **resume**: finished faces are kept, so a failed or cancelled job only re-runs what's missing.
-- Downloads: `equirect.png`/`.jpg`, and six cube-face PNGs.
+- 360° WebGL viewer: drag (or arrow keys) to look, named jumps to each face, zoom buttons, full
+  screen. The wheel scrolls the page; it zooms on a pinch or in full screen. *Guides* draws the
+  cube seams, the requested light position and the planned subjects.
+- *Panorama* and *Unfolded* show the flat outputs. The preview updates after every stage.
+- *How this was made*: per-stage view cards; select one to see the exact canvas, mask and prompt
+  sent, plus the raw model output with the face region outlined. Timings, attempts, token usage,
+  check results and the event log.
+- Stop, and **resume**: finished faces are kept, so a failed or stopped job only re-runs what's missing.
 
 ## Configuration
 
 | env | default | |
 |---|---|---|
-| `OPENAI_API_KEY` | – | needed for the `openai` provider |
-| `OPENAI_IMAGE_MODEL` | `gpt-image-2.5-sunburst` | must be the gpt-image-2 family (custom sizes). `-flare` is the faster variant |
-| `IMAGE_PROVIDER` | `auto` | default provider in the UI: `openai` if a key is set, otherwise `mock` |
+| `OPENAI_API_KEY` | – | OpenAI models, and scene planning/checks for every model; optional, a key saved in the app overrides it |
+| `OPENAI_IMAGE_MODEL` | `gpt-image-2.5-sunburst` | the OpenAI model the picker starts on; must be the gpt-image-2 family (custom sizes) |
+| `GEMINI_API_KEY` | – | Google models (`GOOGLE_API_KEY` also works); optional, same override |
+| `GOOGLE_IMAGE_MODEL` | `gemini-nano-banana-3` | must support mask editing |
+| `IMAGE_PROVIDER` | `auto` | whose model the picker starts on: `openai` if its key is set, else `google`, else `mock` |
 | `MAX_CONCURRENT_JOBS` | 2 | jobs run in-process; each job makes up to 4 concurrent API calls |
 | `OPENAI_TIMEOUT_MS` / `OPENAI_MAX_RETRIES` | 600000 / 3 | the SDK retries 429/5xx with backoff |
 | `APP_BIND` / `APP_PORT` | `127.0.0.1` / 3000 | published port; localhost-only by default |
 | `DATABASE_URL`, `DATA_DIR` | set by compose | MySQL URL; image volume (`/data`) |
 | `OPENAI_PLANNER_MODEL` / `OPENAI_PLANNER_EFFORT` | `gpt-6.1-sol` / `low` | scene planner (Responses API, structured output) |
+| `GOOGLE_PLANNER_MODEL` / `GOOGLE_VERIFY_MODEL` | `gemini-4-hydrogen` | planner and checker when OpenAI has no working key (`GOOGLE_PLANNER_EFFORT` / `GOOGLE_VERIFY_EFFORT`, default `low`) |
 | `OPENAI_VERIFY_MODEL` / `OPENAI_VERIFY_EFFORT` | `gpt-6-luna` / `low` | per-view vision check |
 | `MOCK_DELAY_MS`, `MOCK_TINT` | 1500, on | mock latency; set `MOCK_TINT=0` for untinted output |
 
 Per-job parameters:
-- In the form: plan scene, check views, and key light (`auto` from the plan / `lock` az/el / `off`).
-- Under advanced: face px (1024/1280/1536), context margin, blend band, equirect width (2048–8192) and moderation.
+- In the form: model, quality (Draft/Standard/High = `low`/`medium`/`high`) and sun (automatic, or placed = `light: "lock"`).
+- Under *Advanced*: face size (1024/1280/1536), panorama width (2048–8192), paint order, overlap (context margin), blend width, safety filter, plan scene, check views.
 
 ## API
 
 | | |
 |---|---|
-| `GET /api/info` | providers, models, defaults |
-| `GET /api/jobs` · `POST /api/jobs` | list · create `{prompt, mode, provider, quality, params}` |
+| `GET /api/info` | models (with availability), defaults |
+| `GET /api/jobs` · `POST /api/jobs` | list · create `{prompt, model, mode, quality, params}`; only `prompt` is required, and `provider` alone picks that provider's configured model |
 | `GET /api/jobs/:id` · `DELETE /api/jobs/:id` | detail (steps, events) · delete (not while active) |
+| `PATCH /api/jobs/:id` | `{featured: boolean}`: in or out of the home page backdrop set |
 | `POST /api/jobs/:id/cancel` · `POST /api/jobs/:id/resume` | |
 | `GET /api/jobs/:id/files/<path>[?download]` | `equirect.{png,jpg}`, `faces/<face>.png`, `preview.jpg`, `net.jpg`, `steps/<face>.{input,mask,output}.png` |
+| `GET /api/jobs/:id/export/<roblox\|cube>` | zip for a finished job |
+| `GET /api/settings` · `PUT /api/settings` | key status (source, last four characters) · save `{provider, key}` after checking it; `key: null` forgets the saved key |
 
 ## Layout
 
 ```
 src/lib/sphere/      geometry, view plans, compositor, renderers (pure TS) + sharp I/O
-src/lib/providers/   openai (images.generate / images.edit) and the offline mock
+src/lib/providers/   model catalog, openai (images.generate / images.edit), google (interactions), offline mock
+src/lib/export/      Roblox face mapping, zip writer
+src/lib/keys.ts      API keys in effect (saved or environment); settings.ts persists and checks them
 src/lib/jobs/        MySQL repo, queue/runner, validation/service
 src/lib/prompts.ts   per-view prompt templates
 src/app/api/         route handlers
-src/components/      client UI (viewer, form, pipeline inspector)
-scripts/             verify-geometry.ts
+src/components/      client UI (composer, gallery, skybox page, viewer, inspector)
+scripts/             verify-geometry.ts, verify-export.ts
 ```
 
 ## Development
@@ -197,8 +325,11 @@ scripts/             verify-geometry.ts
 ```bash
 docker compose up -d db   # or point DATABASE_URL at any MySQL 8
 DATABASE_URL=mysql://skybox:skybox@127.0.0.1:<port>/skybox npm run dev
-npm run typecheck && npm run lint && npm run verify
+npm run typecheck && npm run lint && npm run verify && npm run verify:export
 ```
+
+Open the dev server as `http://localhost:<port>`: Next blocks its dev scripts for `127.0.0.1`
+unless that host is added to `allowedDevOrigins`, and the page then renders but never becomes interactive.
 
 The compose file doesn't publish MySQL's port. Add `ports: ["127.0.0.1:3307:3306"]` to `db` if you
 want to run the app outside Docker.
@@ -213,3 +344,7 @@ want to run the app outside Docker.
 - If a model re-composes the context region heavily, it shows as ghosting inside the blend band. The
   inspector puts the input and output side by side to diagnose it. Narrow the band or increase the margin.
 - The zenith and nadir are single faces generated from their borders. Poles are where models struggle most.
+- Roblox still needs a manual upload step (Asset Manager, then asset IDs into the script). Open
+  Cloud's Assets API can upload images with an API key, which would make it one click.
+- Nothing yet compares models side by side. *Generate again* repeats a prompt on the same model;
+  *Edit prompt* reopens it with the model picker.
