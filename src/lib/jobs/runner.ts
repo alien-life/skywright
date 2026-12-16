@@ -13,7 +13,8 @@ import { FACE_IDS, type FaceId } from "../sphere/geometry";
 import { buildPlan, stageCount, type ViewPlan } from "../sphere/plans";
 import { decodeRgb, encodeJpeg, encodePng } from "../sphere/raster";
 import { renderCanvas, renderCubeFace, renderCubeNet, renderEquirect } from "../sphere/render";
-import { readJobFile, writeJobFile } from "../storage";
+import sharp from "sharp";
+import { deleteJobFile, readJobFile, writeJobFile } from "../storage";
 import { describe as describeApiError } from "../providers/openai";
 import type { JobDetail, JobParams } from "../types";
 import * as repo from "./repo";
@@ -156,6 +157,7 @@ async function runJob(id: string, signal: AbortSignal): Promise<void> {
     }
     if (views.size) await log("info", `resuming with ${views.size} finished view(s): ${[...views.keys()].join(", ")}`);
 
+    let previews: Promise<unknown> = Promise.resolve();
     for (let stage = 0; stage < stageCount(plans); stage++) {
       const stagePlans = plans.filter((p) => p.stage === stage);
       const todo = stagePlans.filter((p) => !views.has(p.face));
@@ -176,7 +178,11 @@ async function runJob(id: string, signal: AbortSignal): Promise<void> {
         if (failed.some((f) => f.reason instanceof Canceled) || signal.aborted) throw new Canceled();
         throw new Error(`stage ${stage}: ${failed.length} view(s) failed: ${failed.map((f) => (f.reason as Error).message).join(" | ")}`);
       }
-      await writePreview(id, views, job.params.blendBand);
+      // Rendered alongside the next round instead of before it: the next round is mostly waiting
+      // on the image service, so a full-size preview costs the job no time. Each one renders the
+      // views as they stood when its round ended.
+      const soFar = new Sphere([...views.values()], { blendBand: job.params.blendBand });
+      previews = previews.then(() => writePreview(id, soFar, job.params.outWidth)).catch((err) => log("warn", `preview skipped: ${(err as Error).message}`));
       await log("info", `stage ${stage} done in ${ms(ts)}`);
     }
 
@@ -189,7 +195,9 @@ async function runJob(id: string, signal: AbortSignal): Promise<void> {
       const rgb = await renderCubeFace(sphere, face, job.params.facePx);
       await writeJobFile(id, `faces/${face}.png`, await encodePng(rgb, job.params.facePx, job.params.facePx, 3));
     }
-    await writePreview(id, views, job.params.blendBand, sphere);
+    await previews;
+    await writePreview(id, sphere);
+    await deleteJobFile(id, "live.jpg"); // equirect.jpg takes over
     await log("info", `stitched ${eq.width}x${eq.height} equirect + ${FACE_IDS.length} cube faces in ${ms(tf)}`);
     await repo.setJobStatus(id, "completed", { finished: true });
     await log("info", `completed in ${ms(t0)}`);
@@ -290,10 +298,21 @@ async function runStep(
   }
 }
 
-async function writePreview(id: string, views: Map<FaceId, ViewImage>, blendBand: number, sphere?: Sphere) {
-  const s = sphere ?? new Sphere([...views.values()], { blendBand });
-  const eq = await renderEquirect(s, PREVIEW_WIDTH);
-  await writeJobFile(id, "preview.jpg", await encodeJpeg(eq.rgb, eq.width, eq.height, 85));
+/**
+ * The pictures shown while a job is still painting. `liveWidth` set: also write live.jpg, the
+ * composite so far at the final panorama's size, so what you look around in mid-run is as sharp
+ * as the finished skybox (preview.jpg stays small, for thumbnails).
+ */
+async function writePreview(id: string, s: Sphere, liveWidth?: number) {
+  if (liveWidth) {
+    const live = await renderEquirect(s, liveWidth);
+    await writeJobFile(id, "live.jpg", await encodeJpeg(live.rgb, live.width, live.height, 88));
+    const small = await sharp(live.rgb, { raw: { width: live.width, height: live.height, channels: 3 } }).resize(PREVIEW_WIDTH, PREVIEW_WIDTH / 2).jpeg({ quality: 85, mozjpeg: true }).toBuffer();
+    await writeJobFile(id, "preview.jpg", small);
+  } else {
+    const eq = await renderEquirect(s, PREVIEW_WIDTH);
+    await writeJobFile(id, "preview.jpg", await encodeJpeg(eq.rgb, eq.width, eq.height, 85));
+  }
   const net = await renderCubeNet(s, NET_CELL);
   await writeJobFile(id, "net.jpg", await encodeJpeg(net.rgb, net.width, net.height, 85));
   await repo.bumpRev(id);

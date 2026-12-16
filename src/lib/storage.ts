@@ -6,10 +6,11 @@ import { config } from "./config";
  * Per-job artifacts on the data volume:
  *   <job>/steps/<face>.input.png | .mask.png | .output.png | .rejected.png (failed check)
  *   <job>/preview.jpg, net.jpg            (rewritten after every stage)
+ *   <job>/live.jpg                        (the composite so far at full size; removed when the job completes)
  *   <job>/equirect.png, equirect.jpg      (final)
  *   <job>/faces/<face>.png                (final composite cube faces)
  */
-const FILE_RE = /^(steps\/(front|right|back|left|up|down)\.(input|mask|output|rejected)\.png|preview\.jpg|net\.jpg|equirect\.(png|jpg)|faces\/(front|right|back|left|up|down)\.png)$/;
+const FILE_RE = /^(steps\/(front|right|back|left|up|down)\.(input|mask|output|rejected)\.png|preview\.jpg|live\.jpg|net\.jpg|equirect\.(png|jpg)|faces\/(front|right|back|left|up|down)\.png)$/;
 const UUID_RE = /^[0-9a-f-]{36}$/;
 
 export function jobDir(jobId: string): string {
@@ -32,6 +33,10 @@ export async function writeJobFile(jobId: string, rel: string, data: Buffer): Pr
   const tmp = `${p}.tmp`;
   await writeFile(tmp, data);
   await rename(tmp, p);
+}
+
+export async function deleteJobFile(jobId: string, rel: string): Promise<void> {
+  await rm(jobFile(jobId, rel), { force: true });
 }
 
 export function readJobFile(jobId: string, rel: string): Promise<Buffer> {

@@ -11,8 +11,13 @@ export function GET(req: Request, ctx: RouteContext<"/api/jobs/[id]/files/[...pa
     const { id, path } = await ctx.params;
     const rel = path.join("/");
     if (!/^[0-9a-f-]{36}$/.test(id) || !isServableFile(rel)) return json({ error: "not found" }, 404);
-    const file = jobFile(id, rel);
-    const st = await stat(file).catch(() => null);
+    let file = jobFile(id, rel);
+    let st = await stat(file).catch(() => null);
+    // skyboxes made before live.jpg existed, or between rounds: the small preview stands in
+    if (!st?.isFile() && rel === "live.jpg") {
+      file = jobFile(id, "preview.jpg");
+      st = await stat(file).catch(() => null);
+    }
     if (!st?.isFile()) return json({ error: "not found" }, 404);
 
     const etag = `"${st.size.toString(36)}-${Math.floor(st.mtimeMs).toString(36)}"`;

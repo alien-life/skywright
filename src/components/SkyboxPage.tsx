@@ -106,7 +106,7 @@ export function SkyboxPage({
       onOpen(id);
     }, () => {});
 
-  const panoSrc = done ? fileUrl(job.id, "equirect.jpg", job.rev) : job.rev > 0 ? fileUrl(job.id, "preview.jpg", job.rev) : null;
+  const panoSrc = done ? fileUrl(job.id, "equirect.jpg", job.rev) : job.rev > 0 ? fileUrl(job.id, "live.jpg", job.rev) : null;
   const light = job.params.light === "lock" ? job.params.sun : job.scene && job.scene.light.kind !== "none" ? job.scene.light : null;
   const empty = "Nothing to show in this view yet";
 
