@@ -76,8 +76,13 @@ export async function renderEquirect(sphere: Sphere, width: number): Promise<{ r
   return { rgb, width, height };
 }
 
+/** Anything that can say what colour lies in a direction: the compositor, or a finished panorama. */
+export interface Sampled {
+  sample(x: number, y: number, z: number, out: Float32Array): boolean;
+}
+
 /** One cube face (the composite, seams included) at size x size, written into `dst` at (ox, oy). */
-async function renderFaceInto(sphere: Sphere, face: FaceId, size: number, dst: Uint8Array, dstW: number, ox: number, oy: number) {
+async function renderFaceInto(sphere: Sampled, face: FaceId, size: number, dst: Uint8Array, dstW: number, ox: number, oy: number) {
   const { f, r, u } = FACE_BASIS[face];
   const c = new Float32Array(3);
   for (let py = 0; py < size; py++) {
@@ -99,7 +104,7 @@ async function renderFaceInto(sphere: Sphere, face: FaceId, size: number, dst: U
   }
 }
 
-export async function renderCubeFace(sphere: Sphere, face: FaceId, size: number): Promise<Uint8Array> {
+export async function renderCubeFace(sphere: Sampled, face: FaceId, size: number): Promise<Uint8Array> {
   const rgb = new Uint8Array(size * size * 3);
   await renderFaceInto(sphere, face, size, rgb, size, 0, 0);
   return rgb;

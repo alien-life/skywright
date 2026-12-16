@@ -1,11 +1,11 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import { FACE_IDS } from "@/lib/sphere/geometry";
 import type { JobDetail, SunSpec } from "@/lib/types";
-import { api, fileUrl } from "./api";
+import { api, exportUrl, fileUrl } from "./api";
 import { DevDetails } from "./DevDetails";
-import { ExportPanel } from "./ExportPanel";
+import { ExportPanel, useDismiss, type Exportable } from "./ExportPanel";
 import { PanoViewer } from "./PanoViewer";
 import { ProgressBar } from "./ProgressPanel";
 import { ago, Alert, Button, caps, CopyButton, duration, Icon, Segmented, Spinner, TextButton } from "./ui";
@@ -69,17 +69,19 @@ export function SkyboxPage({
   const dockRef = useRef<HTMLElement>(null);
 
   // the export choices close on Escape or a click anywhere outside the bar
-  useEffect(() => {
-    if (!exporting) return;
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setExporting(false);
-    const onDown = (e: PointerEvent) => !dockRef.current?.contains(e.target as Node) && !(e.target as Element).closest?.("dialog") && setExporting(false);
-    document.addEventListener("keydown", onKey);
-    document.addEventListener("pointerdown", onDown);
-    return () => {
-      document.removeEventListener("keydown", onKey);
-      document.removeEventListener("pointerdown", onDown);
-    };
-  }, [exporting]);
+  useDismiss(exporting, dockRef, useCallback(() => setExporting(false), []));
+  const exportable = useMemo<Exportable>(
+    () => ({
+      onRoblox: job.onRoblox,
+      width: job.params.outWidth,
+      facePx: job.params.facePx,
+      // the panorama is already a file of the job's: no need to build it
+      url: (target) => (target === "panorama" ? `${fileUrl(job.id, "equirect.png")}?download` : exportUrl(job.id, target)),
+      smallerJpg: `${fileUrl(job.id, "equirect.jpg")}?download`,
+      send: () => api.sendToRoblox(job.id),
+    }),
+    [job.id, job.onRoblox, job.params.outWidth, job.params.facePx],
+  );
   const [busy, setBusy] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const active = job.status === "queued" || job.status === "running";
@@ -155,7 +157,7 @@ export function SkyboxPage({
             <section ref={dockRef} className="glass-strong pointer-events-auto relative mx-auto w-full max-w-4xl border border-rule">
               {done && exporting && (
                 <div className="glass-strong absolute bottom-full right-0 mb-2 max-h-[70svh] w-full overflow-y-auto border border-rule p-5 sm:w-[24rem]">
-                  <ExportPanel job={job} onOpenKeys={onOpenKeys} onChanged={onChanged} keysVersion={keysVersion} />
+                  <ExportPanel item={exportable} onOpenKeys={onOpenKeys} onChanged={onChanged} keysVersion={keysVersion} />
                 </div>
               )}
 

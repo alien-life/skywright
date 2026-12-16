@@ -8,14 +8,19 @@ import { Composer, type Draft } from "./Composer";
 import { Gallery } from "./Gallery";
 import { KeysDialog } from "./KeysDialog";
 import { PanoViewer } from "./PanoViewer";
+import { ShowcasePage } from "./ShowcasePage";
 import { SkyboxPage } from "./SkyboxPage";
 import { Alert, Button, caps, Icon, Logo } from "./ui";
 
 const HERO_TURN = "skywright.hero-turn";
 const isActive = (s: string) => s === "queued" || s === "running";
 
-/** The open skybox lives in the URL hash so it survives reloads and can be linked. */
+/**
+ * What is open lives in the URL hash so it survives reloads and can be linked: a skybox's id,
+ * "showcase" for the bundled skies, or "showcase/<id>" for one of them.
+ */
 const readHash = () => window.location.hash.slice(1) || null;
+const SHOWCASE_HASH = "showcase";
 function open(id: string | null) {
   // pushState, so the browser's back button returns from a skybox to the list
   history.pushState(null, "", id ? `#${id}` : location.pathname);
@@ -52,6 +57,8 @@ export function App() {
   const [loaded, setJob] = useState<JobDetail | null>(null);
   const [missing, setMissing] = useState<string | null>(null);
   const job = loaded?.id === selected ? loaded : null;
+  // null: not in the showcase; "": its grid; otherwise the bundled sky that is open
+  const showcaseId = selected === SHOWCASE_HASH ? "" : selected?.startsWith(`${SHOWCASE_HASH}/`) ? selected.slice(SHOWCASE_HASH.length + 1) : null;
   const [draft, setDraft] = useState<{ key: number; value: Draft } | null>(null);
   const [keysOpen, setKeysOpen] = useState(false);
   const [keysVersion, setKeysVersion] = useState(0);
@@ -88,7 +95,7 @@ export function App() {
   }, []);
 
   const refreshJob = useCallback(() => {
-    if (!selected) return;
+    if (!selected || selected.startsWith(SHOWCASE_HASH)) return;
     api.job(selected).then(setJob).catch((e) => {
       if ((e as Error).message === "not found") setMissing(selected);
     });
@@ -123,21 +130,21 @@ export function App() {
     const own = (jobs ?? []).filter((j) => j.status === "completed" && j.featured);
     if (own.length) {
       const job = own[heroTurn % own.length];
-      return { key: job.id, src: fileUrl(job.id, "equirect.jpg", job.rev), jobId: job.id, prompt: job.prompt };
+      return { key: job.id, src: fileUrl(job.id, "equirect.jpg", job.rev), open: job.id };
     }
     // before the list has loaded we can't know whether you have your own: wait rather than flash a
     // bundled one. But if the list can't be had at all, a bundled sky beats a black page.
     if ((!jobs && !jobsFailed) || !SHOWCASE.length) return null;
     const sky = SHOWCASE[heroTurn % SHOWCASE.length];
-    return { key: sky.id, src: sky.image, jobId: null, prompt: sky.prompt };
+    return { key: sky.id, src: sky.image, open: `${SHOWCASE_HASH}/${sky.id}` };
   }, [jobs, jobsFailed, heroTurn]);
   const openKeys = () => setKeysOpen(true);
   const keysNeedAttention = !!info && (info.keyProblems.length > 0 || !info.models.some((m) => m.available && m.provider !== "mock"));
 
   return (
     <div className="relative flex min-h-full flex-col">
-      {/* Home: the world you land in. A skybox's own page brings its own. */}
-      {!selected && hero && (
+      {/* Home and the showcase grid: the world you land in. A skybox's own page brings its own. */}
+      {(!selected || showcaseId === "") && hero && (
         <div className="fixed inset-0 z-0">
           <PanoViewer key={hero.key} ambient src={hero.src} />
           {/* a light scrim so the headline reads over any sky; the glass panels do the rest */}
@@ -152,6 +159,9 @@ export function App() {
             Skywright
           </button>
           <nav className="ml-auto flex items-center gap-4 whitespace-nowrap sm:gap-5">
+            <button type="button" onClick={() => open(SHOWCASE_HASH)} aria-current={showcaseId !== null ? "page" : undefined} className="text-sm font-semibold tracking-wide underline-offset-4 hover:underline aria-[current]:underline">
+              Showcase
+            </button>
             <button type="button" onClick={openKeys} className="flex items-center gap-2 text-sm font-semibold tracking-wide underline-offset-4 hover:underline">
               {keysNeedAttention && <span className="size-2 bg-alert" title={info?.keyProblems.length ? "A key was rejected" : "No API key yet"} />}
               API keys
@@ -174,7 +184,16 @@ export function App() {
         </div>
       )}
 
-      {selected ? (
+      {showcaseId !== null ? (
+        <ShowcasePage
+          skyId={showcaseId}
+          modelLabel={modelLabel}
+          onOpen={(id) => open(id ? `${SHOWCASE_HASH}/${id}` : id === "" ? SHOWCASE_HASH : null)}
+          onUsePrompt={(prompt) => { setDraft({ key: Date.now(), value: { prompt } }); goHome(); }}
+          onOpenKeys={openKeys}
+          keysVersion={keysVersion}
+        />
+      ) : selected ? (
         job && info ? (
           <SkyboxPage
             key={job.id}
@@ -220,11 +239,11 @@ export function App() {
               {hero && (
                 <button
                   type="button"
-                  // your own skybox opens; a bundled one has no page of its own, so it offers what made it
-                  onClick={() => (hero.jobId ? open(hero.jobId) : setDraft({ key: Date.now(), value: { prompt: hero.prompt } }))}
+                  // your own skybox or a bundled one: either has a page to stand in it and export it
+                  onClick={() => open(hero.open)}
                   className={`glass pointer-events-auto absolute bottom-5 right-0 flex h-10 items-center gap-2 border border-rule px-4 transition-colors hover:bg-ink hover:text-paper ${caps}`}
                 >
-                  {hero.jobId ? "Stand in this one" : "Try the prompt behind this sky"}
+                  Stand in this one
                   <Icon.chevron />
                 </button>
               )}

@@ -1,4 +1,5 @@
-import { BadExport, buildExport, EXPORT_TARGETS, type ExportTarget } from "@/lib/export";
+import { EXPORT_TARGETS, exportResponse, type ExportTarget } from "@/lib/export";
+import { jobSource } from "@/lib/export/source";
 import { handle, json } from "@/lib/http";
 import { getJob } from "@/lib/jobs/repo";
 
@@ -9,21 +10,6 @@ export function GET(_req: Request, ctx: RouteContext<"/api/jobs/[id]/export/[tar
     const job = await getJob(id, 0);
     if (!job) return json({ error: "not found" }, 404);
     if (job.status !== "completed") return json({ error: "this skybox isn't finished yet" }, 400);
-    let built;
-    try {
-      built = await buildExport(job, target as ExportTarget);
-    } catch (err) {
-      if (err instanceof BadExport) return json({ error: err.message }, 400);
-      throw err;
-    }
-    const { filename, data, type } = built;
-    return new Response(new Uint8Array(data), {
-      headers: {
-        "Content-Type": type,
-        "Content-Length": String(data.length),
-        "Content-Disposition": `attachment; filename="${filename}"`,
-        "Cache-Control": "no-store",
-      },
-    });
+    return exportResponse(jobSource(job.id), target as ExportTarget);
   });
 }

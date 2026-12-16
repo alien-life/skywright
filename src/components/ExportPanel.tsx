@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import type { JobDetail, RobloxStatus } from "@/lib/types";
-import { api, exportUrl, fileUrl } from "./api";
+import { useEffect, useRef, useState, type RefObject } from "react";
+import type { RobloxStatus } from "@/lib/types";
+import { api, type ExportTargetId } from "./api";
 import { Alert, Button, caps, Icon, Spinner, TextButton } from "./ui";
 
 type TargetId = "roblox" | "hdr" | "panorama" | "cube";
@@ -17,14 +17,43 @@ const link = "underline decoration-1 underline-offset-4 hover:decoration-2";
  * Roblox is the odd one out. A Roblox file can't contain images, only name images that are
  * already on Roblox, so the one-file route uploads the six faces to the person's account first.
  */
-export function ExportPanel({ job, onOpenKeys, onChanged, keysVersion }: { job: JobDetail; onOpenKeys: () => void; onChanged: () => void; keysVersion: number }) {
+/** What the panel needs to know about the thing being exported: a painted skybox or a bundled sky. */
+export interface Exportable {
+  /** already uploaded to the connected Roblox account */
+  onRoblox: boolean;
+  /** panorama width in pixels (its height is half) */
+  width: number;
+  facePx: number;
+  url: (target: ExportTargetId) => string;
+  /** a lighter copy of the panorama, where there is one */
+  smallerJpg?: string;
+  /** upload the six faces to Roblox; resolves when Roblox has taken them all */
+  send: () => Promise<unknown>;
+}
+
+/** Close a floating panel on Escape or a press anywhere outside `within` (dialogs don't count as outside). */
+export function useDismiss(open: boolean, within: RefObject<HTMLElement | null>, close: () => void) {
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && close();
+    const onDown = (e: PointerEvent) => !within.current?.contains(e.target as Node) && !(e.target as Element).closest?.("dialog") && close();
+    document.addEventListener("keydown", onKey);
+    document.addEventListener("pointerdown", onDown);
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      document.removeEventListener("pointerdown", onDown);
+    };
+  }, [open, within, close]);
+}
+
+export function ExportPanel({ item, onOpenKeys, onChanged, keysVersion }: { item: Exportable; onOpenKeys: () => void; onChanged: () => void; keysVersion: number }) {
   const [taken, setTaken] = useState<TargetId | null>(null);
   const [roblox, setRoblox] = useState<RobloxStatus | null>(null);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [seconds, setSeconds] = useState(0);
   const statusRef = useRef<HTMLDivElement>(null);
-  const size = `${job.params.outWidth}×${job.params.outWidth / 2}`;
+  const size = `${item.width}×${item.width / 2}`;
 
   // re-read after the keys dialog closes: that is where Roblox gets connected
   useEffect(() => {
@@ -53,11 +82,11 @@ export function ExportPanel({ job, onOpenKeys, onChanged, keysVersion }: { job: 
     setError(null);
     showStatus();
     if (!roblox?.connected) return;
-    if (!job.onRoblox) {
+    if (!item.onRoblox) {
       setSeconds(0);
       setSending(true);
       try {
-        await api.sendToRoblox(job.id);
+        await item.send();
         onChanged();
       } catch (e) {
         setError((e as Error).message);
@@ -67,14 +96,14 @@ export function ExportPanel({ job, onOpenKeys, onChanged, keysVersion }: { job: 
       }
       setSending(false);
     }
-    download(exportUrl(job.id, "rbxmx"));
+    download(item.url("rbxmx"));
     showStatus();
   };
 
   const files: { id: Exclude<TargetId, "roblox">; title: string; detail: string; href: string }[] = [
-    { id: "hdr", title: "Blender, Unreal", detail: `Environment map for HDRI slots, ${size} · HDR`, href: exportUrl(job.id, "hdr") },
-    { id: "panorama", title: "Unity, Godot", detail: `360° panorama, ${size} · PNG`, href: `${fileUrl(job.id, "equirect.png")}?download` },
-    { id: "cube", title: "Cube map", detail: `Six ${job.params.facePx}×${job.params.facePx} face images, any engine · ZIP`, href: exportUrl(job.id, "cube") },
+    { id: "hdr", title: "Blender, Unreal", detail: `Environment map for HDRI slots, ${size} · HDR`, href: item.url("hdr") },
+    { id: "panorama", title: "Unity, Godot", detail: `360° panorama, ${size} · PNG`, href: item.url("panorama") },
+    { id: "cube", title: "Cube map", detail: `Six ${item.facePx}×${item.facePx} face images, any engine · ZIP`, href: item.url("cube") },
   ];
 
   return (
@@ -117,12 +146,12 @@ export function ExportPanel({ job, onOpenKeys, onChanged, keysVersion }: { job: 
           </Button>
           <p className="mt-3 text-mute">
             Rather do it by hand?{" "}
-            <a href={exportUrl(job.id, "roblox")} download className={link}>Download the six images</a>, each named for the Sky property it goes in.
+            <a href={item.url("roblox")} download className={link}>Download the six images</a>, each named for the Sky property it goes in.
           </p>
         </div>
       )}
 
-        {taken === "roblox" && roblox?.connected && job.onRoblox && !sending && (
+        {taken === "roblox" && roblox?.connected && item.onRoblox && !sending && (
           <div className={note}>
           <p className={`flex items-center gap-2 ${caps}`}>
             <Icon.check />
@@ -133,7 +162,7 @@ export function ExportPanel({ job, onOpenKeys, onChanged, keysVersion }: { job: 
           </p>
           <p className="mt-3 text-mute">It has to go into Lighting: a Sky dropped into the Workspace does nothing. Roblox reviews new images, so the sky can take a little while to appear.</p>
           <p className="mt-3 text-mute">
-            <TextButton onClick={() => download(exportUrl(job.id, "rbxmx"))}>Download Sky.rbxmx again</TextButton>
+            <TextButton onClick={() => download(item.url("rbxmx"))}>Download Sky.rbxmx again</TextButton>
           </p>
         </div>
       )}
@@ -146,10 +175,10 @@ export function ExportPanel({ job, onOpenKeys, onChanged, keysVersion }: { job: 
             <span className="min-w-0 flex-1">
               <span className="block text-lg font-bold leading-tight">Roblox</span>
               <span className="mt-0.5 block text-sm leading-snug text-paper/70">
-                {sending ? "Uploading six images to your Roblox account…" : job.onRoblox ? "One Sky file, ready to insert · RBXMX" : "One Sky file to insert into Lighting · RBXMX"}
+                {sending ? "Uploading six images to your Roblox account…" : item.onRoblox ? "One Sky file, ready to insert · RBXMX" : "One Sky file to insert into Lighting · RBXMX"}
               </span>
             </span>
-            {sending ? <Spinner /> : taken === "roblox" && job.onRoblox ? <Icon.check /> : <Icon.download />}
+            {sending ? <Spinner /> : taken === "roblox" && item.onRoblox ? <Icon.check /> : <Icon.download />}
           </button>
         </li>
         {files.map((t) => (
@@ -176,9 +205,11 @@ export function ExportPanel({ job, onOpenKeys, onChanged, keysVersion }: { job: 
         <div className={note}>
           <p><strong className="font-semibold">Unity:</strong> make a material with the Skybox › Panoramic shader, give it this image, and set it under Lighting › Environment.</p>
           <p className="mt-1"><strong className="font-semibold">Godot:</strong> WorldEnvironment › Sky › New PanoramaSkyMaterial, and drop this in as the panorama.</p>
-          <p className="mt-3 text-mute">
-            <a href={`${fileUrl(job.id, "equirect.jpg")}?download`} download className={link}>Get a smaller JPG instead</a>
-          </p>
+          {item.smallerJpg && (
+            <p className="mt-3 text-mute">
+              <a href={item.smallerJpg} download className={link}>Get a smaller JPG instead</a>
+            </p>
+          )}
         </div>
       )}
       {taken === "cube" && <p className={note}>Front, right, back, left, up and down in the usual cube-map layout. The README in the zip maps them to px/nx/py/ny/pz/nz.</p>}

@@ -2,7 +2,7 @@ import sharp from "sharp";
 import { db, nowIso } from "./db";
 import { quarterTurn, ROBLOX_FACES, type RobloxFace } from "./export/roblox";
 import { encodePng } from "./sphere/raster";
-import { readJobFile } from "./storage";
+import type { ExportSource } from "./export/source";
 import type { RobloxStatus } from "./types";
 
 /**
@@ -196,10 +196,10 @@ async function uploadImage(a: { apiKey: string; creator: RobloxCreator }, name: 
 }
 
 /** The six textures as Roblox wants them: named for the Sky properties, Up and Down turned. */
-export async function robloxFaces(jobId: string): Promise<{ property: Prop; png: Buffer; size: number }[]> {
+export async function robloxFaces(source: ExportSource): Promise<{ property: Prop; png: Buffer; size: number }[]> {
   const out = [];
   for (const face of ROBLOX_FACES) {
-    const png = await readJobFile(jobId, `faces/${face.from}.png`);
+    const png = await source.read(`faces/${face.from}.png`);
     const { data, info } = await sharp(png).removeAlpha().raw().toBuffer({ resolveWithObject: true });
     if (face.turn === "none") {
       out.push({ property: face.property, png, size: info.width });
@@ -212,21 +212,16 @@ export async function robloxFaces(jobId: string): Promise<{ property: Prop; png:
   return out;
 }
 
-export function savedAssets(jobId: string): RobloxAssets | null {
-  const row = db().prepare("SELECT roblox_assets FROM jobs WHERE id = ?").get(jobId) as { roblox_assets: string | null } | undefined;
-  return row?.roblox_assets ? (JSON.parse(row.roblox_assets) as RobloxAssets) : null;
-}
-
-/** Upload a finished skybox's faces to the connected Roblox account, once; later calls return the same ids. */
-export async function sendToRoblox(job: { id: string }): Promise<RobloxAssets> {
-  const done = savedAssets(job.id);
+/** Upload a skybox's faces to the connected Roblox account, once; later calls return the same ids. */
+export async function sendToRoblox(source: ExportSource): Promise<RobloxAssets> {
+  const done = source.robloxAssets();
   if (done) return done;
   const a = account();
   if (!a) throw new Error("Roblox isn't connected yet");
-  const faces = await robloxFaces(job.id);
-  const ids = await Promise.all(faces.map((f) => uploadImage(a, `Skywright ${job.id.slice(0, 8)} ${f.property.replace("Skybox", "")}`, f.png)));
+  const faces = await robloxFaces(source);
+  const ids = await Promise.all(faces.map((f) => uploadImage(a, `Skywright ${source.name} ${f.property.replace("Skybox", "")}`, f.png)));
   const assets = Object.fromEntries(faces.map((f, i) => [f.property, ids[i]])) as RobloxAssets;
-  db().prepare("UPDATE jobs SET roblox_assets = ? WHERE id = ?").run(JSON.stringify(assets), job.id);
+  source.saveRobloxAssets(assets);
   return assets;
 }
 

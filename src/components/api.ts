@@ -24,6 +24,9 @@ export const api = {
   saveRoblox: (key: string, creator: string) => call<{ roblox: RobloxStatus }>("/api/settings", { method: "PUT", body: JSON.stringify({ provider: "roblox", key, creator }) }),
   /** Upload a finished skybox's faces to Roblox. Answers once Roblox has accepted all six. */
   sendToRoblox: (id: string) => call<{ ok: true }>(`/api/jobs/${id}/roblox`, { method: "POST" }),
+  /** Which bundled skies have already been uploaded to Roblox. */
+  showcase: () => call<{ id: string; onRoblox: boolean }[]>("/api/showcase"),
+  sendShowcaseToRoblox: (id: string) => call<{ ok: true }>(`/api/showcase/${id}/roblox`, { method: "POST" }),
   /** Save a key (the server checks it with the provider first, unless forced) or, with null, forget the saved one. */
   saveKey: (provider: KeyProvider, key: string | null, force = false) =>
     call<{ keys: Keys; verified: boolean; warning?: string }>("/api/settings", { method: "PUT", body: JSON.stringify({ provider, key, force }) }),
@@ -32,4 +35,6 @@ export const api = {
 export const fileUrl = (id: string, rel: string, v?: string | number | null) =>
   `/api/jobs/${id}/files/${rel}${v != null ? `?v=${encodeURIComponent(String(v))}` : ""}`;
 
-export const exportUrl = (id: string, target: "roblox" | "cube" | "hdr" | "rbxmx") => `/api/jobs/${id}/export/${target}`;
+export type ExportTargetId = "roblox" | "cube" | "hdr" | "rbxmx" | "panorama";
+export const exportUrl = (id: string, target: ExportTargetId) => `/api/jobs/${id}/export/${target}`;
+export const showcaseExportUrl = (id: string, target: ExportTargetId) => `/api/showcase/${id}/export/${target}`;

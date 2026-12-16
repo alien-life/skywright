@@ -1,3 +1,4 @@
+import { jobSource } from "@/lib/export/source";
 import { handle, json } from "@/lib/http";
 import { getJob } from "@/lib/jobs/repo";
 import { sendToRoblox } from "@/lib/roblox";
@@ -10,7 +11,7 @@ export function POST(_req: Request, ctx: RouteContext<"/api/jobs/[id]/roblox">) 
     if (!job) return json({ error: "not found" }, 404);
     if (job.status !== "completed") return json({ error: "this skybox isn't finished yet" }, 400);
     try {
-      await sendToRoblox(job);
+      await sendToRoblox(jobSource(job.id));
       return json({ ok: true });
     } catch (err) {
       // Roblox's own words are the useful part: wrong key, missing permission, moderation

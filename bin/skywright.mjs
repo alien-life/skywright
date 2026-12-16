@@ -109,6 +109,9 @@ function openBrowser(url) {
   }
 }
 
+// bundled files (the showcase skies) are found from here, not from the folder the command ran in
+process.env.SKYWRIGHT_ROOT = root;
+
 try {
   const { default: next } = await import("next");
   const app = next({ dev: false, dir: root, hostname: host, port: wanted });

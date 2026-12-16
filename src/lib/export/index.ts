@@ -1,14 +1,14 @@
 import sharp from "sharp";
 import { FACE_IDS } from "../sphere/geometry";
-import { readJobFile } from "../storage";
 import { encodeHdr } from "./hdr";
-import { robloxFaces, savedAssets, skyModel } from "../roblox";
+import { robloxFaces, skyModel } from "../roblox";
+import type { ExportSource } from "./source";
 import { zip, type ZipEntry } from "./zip";
 
 /** The request can't be met as asked (as opposed to something breaking). */
 export class BadExport extends Error {}
 
-export const EXPORT_TARGETS = ["roblox", "cube", "hdr", "rbxmx"] as const;
+export const EXPORT_TARGETS = ["roblox", "cube", "hdr", "rbxmx", "panorama"] as const;
 export type ExportTarget = (typeof EXPORT_TARGETS)[number];
 
 const CUBE_README = `Skywright cube faces
@@ -27,32 +27,53 @@ bottom edge of front. Engines that ask for px/nx/py/ny/pz/nz want right/left/up/
  * Roblox by hand: just the six images, already turned and named after the Sky property each one
  * goes in (SkyboxFt.png into SkyboxFt, and so on). Nothing to run.
  */
-async function robloxEntries(jobId: string): Promise<ZipEntry[]> {
-  return (await robloxFaces(jobId)).map((f) => ({ name: `${f.property}.png`, data: f.png }));
+async function robloxEntries(source: ExportSource): Promise<ZipEntry[]> {
+  return (await robloxFaces(source)).map((f) => ({ name: `${f.property}.png`, data: f.png }));
 }
 
-async function cubeEntries(jobId: string): Promise<ZipEntry[]> {
+async function cubeEntries(source: ExportSource): Promise<ZipEntry[]> {
   const entries: ZipEntry[] = [];
-  for (const face of FACE_IDS) entries.push({ name: `${face}.png`, data: await readJobFile(jobId, `faces/${face}.png`) });
+  for (const face of FACE_IDS) entries.push({ name: `${face}.png`, data: await source.read(`faces/${face}.png`) });
   entries.push({ name: "README.txt", data: Buffer.from(CUBE_README) });
   return entries;
 }
 
 /** The panorama as a linear-light Radiance file, for HDRI slots. */
-async function hdr(jobId: string): Promise<Buffer> {
-  const { data, info } = await sharp(await readJobFile(jobId, "equirect.png")).removeAlpha().raw().toBuffer({ resolveWithObject: true });
+async function hdr(source: ExportSource): Promise<Buffer> {
+  const { data, info } = await sharp(await source.read("equirect.png")).removeAlpha().raw().toBuffer({ resolveWithObject: true });
   return encodeHdr(new Uint8Array(data.buffer, data.byteOffset, data.byteLength), info.width, info.height);
 }
 
-/** A ready-to-use download of a finished job for one destination. */
-export async function buildExport(job: { id: string; prompt: string }, target: ExportTarget): Promise<{ filename: string; data: Buffer; type: string }> {
-  const name = `skybox-${job.id.slice(0, 8)}`;
-  if (target === "hdr") return { filename: `${name}.hdr`, data: await hdr(job.id), type: "image/vnd.radiance" };
+/** A ready-to-use download of a finished skybox for one destination. */
+export async function buildExport(source: ExportSource, target: ExportTarget): Promise<{ filename: string; data: Buffer; type: string }> {
+  const name = `skybox-${source.name}`;
+  if (target === "hdr") return { filename: `${name}.hdr`, data: await hdr(source), type: "image/vnd.radiance" };
+  if (target === "panorama") return { filename: `${name}.png`, data: await source.read("equirect.png"), type: "image/png" };
   if (target === "rbxmx") {
-    const assets = savedAssets(job.id);
+    const assets = source.robloxAssets();
     if (!assets) throw new BadExport("This skybox hasn't been sent to Roblox yet");
     return { filename: "Sky.rbxmx", data: Buffer.from(skyModel(assets)), type: "application/xml" };
   }
-  const entries = target === "roblox" ? await robloxEntries(job.id) : await cubeEntries(job.id);
+  const entries = target === "roblox" ? await robloxEntries(source) : await cubeEntries(source);
   return { filename: `${name}-${target}.zip`, data: zip(entries), type: "application/zip" };
+}
+
+/** The download itself, or a plain refusal when the request can't be met as asked. */
+export async function exportResponse(source: ExportSource, target: ExportTarget): Promise<Response> {
+  let built;
+  try {
+    built = await buildExport(source, target);
+  } catch (err) {
+    if (err instanceof BadExport) return Response.json({ error: err.message }, { status: 400 });
+    throw err;
+  }
+  const { filename, data, type } = built;
+  return new Response(new Uint8Array(data), {
+    headers: {
+      "Content-Type": type,
+      "Content-Length": String(data.length),
+      "Content-Disposition": `attachment; filename="${filename}"`,
+      "Cache-Control": "no-store",
+    },
+  });
 }
