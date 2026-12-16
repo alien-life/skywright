@@ -52,6 +52,7 @@ export function App() {
   const job = loaded?.id === selected ? loaded : null;
   const [draft, setDraft] = useState<{ key: number; value: Draft } | null>(null);
   const [keysOpen, setKeysOpen] = useState(false);
+  const [keysVersion, setKeysVersion] = useState(0);
   const [now, setNow] = useState(() => Date.now());
   const [heroPick] = useState(() => Math.random());
 
@@ -156,6 +157,7 @@ export function App() {
             onOpen={(id) => { refreshJobs(); open(id); }}
             onEditPrompt={() => { setDraft({ key: Date.now(), value: { prompt: job.prompt, model: job.model, quality: job.quality, look: job.params.look } }); goHome(); }}
             onOpenKeys={openKeys}
+            keysVersion={keysVersion}
           />
         ) : (
           <main className="grid min-h-64 flex-1 place-items-center text-mute">
@@ -205,7 +207,7 @@ export function App() {
         </main>
       )}
 
-      <KeysDialog open={keysOpen} onClose={() => setKeysOpen(false)} onChanged={refreshInfo} />
+      <KeysDialog open={keysOpen} onClose={() => { setKeysOpen(false); setKeysVersion((v) => v + 1); }} onChanged={refreshInfo} />
     </div>
   );
 }

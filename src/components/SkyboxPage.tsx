@@ -47,6 +47,7 @@ export function SkyboxPage({
   onOpen,
   onEditPrompt,
   onOpenKeys,
+  keysVersion,
 }: {
   job: JobDetail;
   now: number;
@@ -58,6 +59,8 @@ export function SkyboxPage({
   onOpen: (id: string) => void;
   onEditPrompt: () => void;
   onOpenKeys: () => void;
+  /** changes whenever the keys dialog closes, so anything showing connection state re-reads it */
+  keysVersion: number;
 }) {
   const [view, setView] = useState<View>("360");
   const [fullPrompt, setFullPrompt] = useState(false);
@@ -69,7 +72,7 @@ export function SkyboxPage({
   useEffect(() => {
     if (!exporting) return;
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && setExporting(false);
-    const onDown = (e: PointerEvent) => !dockRef.current?.contains(e.target as Node) && setExporting(false);
+    const onDown = (e: PointerEvent) => !dockRef.current?.contains(e.target as Node) && !(e.target as Element).closest?.("dialog") && setExporting(false);
     document.addEventListener("keydown", onKey);
     document.addEventListener("pointerdown", onDown);
     return () => {
@@ -152,7 +155,7 @@ export function SkyboxPage({
             <section ref={dockRef} className="glass-strong pointer-events-auto relative mx-auto w-full max-w-4xl border border-rule">
               {done && exporting && (
                 <div className="glass-strong absolute bottom-full right-0 mb-2 max-h-[70svh] w-full overflow-y-auto border border-rule p-5 sm:w-[24rem]">
-                  <ExportPanel job={job} />
+                  <ExportPanel job={job} onOpenKeys={onOpenKeys} onChanged={onChanged} keysVersion={keysVersion} />
                 </div>
               )}
 

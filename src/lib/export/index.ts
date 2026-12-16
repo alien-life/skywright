@@ -1,12 +1,15 @@
 import sharp from "sharp";
 import { FACE_IDS } from "../sphere/geometry";
-import { encodePng } from "../sphere/raster";
 import { readJobFile } from "../storage";
 import { encodeHdr } from "./hdr";
-import { APPLY_SCRIPT, quarterTurn, ROBLOX_FACES, robloxReadme } from "./roblox";
+import { robloxFaces, savedAssets, skyModel } from "../roblox";
+import { APPLY_SCRIPT, robloxReadme } from "./roblox";
 import { zip, type ZipEntry } from "./zip";
 
-export const EXPORT_TARGETS = ["roblox", "cube", "hdr"] as const;
+/** The request can't be met as asked (as opposed to something breaking). */
+export class BadExport extends Error {}
+
+export const EXPORT_TARGETS = ["roblox", "cube", "hdr", "rbxmx"] as const;
 export type ExportTarget = (typeof EXPORT_TARGETS)[number];
 
 const CUBE_README = `SkyboxGen cube faces
@@ -22,22 +25,12 @@ bottom edge of front. Engines that ask for px/nx/py/ny/pz/nz want right/left/up/
 `;
 
 async function robloxEntries(jobId: string, prompt: string): Promise<ZipEntry[]> {
-  const entries: ZipEntry[] = [];
-  let size = 0;
-  for (const face of ROBLOX_FACES) {
-    const png = await readJobFile(jobId, `faces/${face.from}.png`);
-    if (face.turn === "none") {
-      size ||= (await sharp(png).metadata()).width ?? 0;
-      entries.push({ name: `${face.property}.png`, data: png });
-      continue;
-    }
-    const { data, info } = await sharp(png).removeAlpha().raw().toBuffer({ resolveWithObject: true });
-    if (info.width !== info.height || info.channels !== 3) throw new Error(`${face.from} face is ${info.width}x${info.height}x${info.channels}, expected a square RGB image`);
-    const turned = quarterTurn(new Uint8Array(data.buffer, data.byteOffset, data.byteLength), info.width, face.turn);
-    entries.push({ name: `${face.property}.png`, data: await encodePng(turned, info.width, info.width, 3) });
-  }
-  entries.push({ name: "ApplySkybox.luau", data: Buffer.from(APPLY_SCRIPT) }, { name: "README.txt", data: Buffer.from(robloxReadme(prompt, size)) });
-  return entries;
+  const faces = await robloxFaces(jobId);
+  return [
+    ...faces.map((f) => ({ name: `${f.property}.png`, data: f.png })),
+    { name: "ApplySkybox.luau", data: Buffer.from(APPLY_SCRIPT) },
+    { name: "README.txt", data: Buffer.from(robloxReadme(prompt, faces[0]?.size ?? 0)) },
+  ];
 }
 
 async function cubeEntries(jobId: string): Promise<ZipEntry[]> {
@@ -57,6 +50,11 @@ async function hdr(jobId: string): Promise<Buffer> {
 export async function buildExport(job: { id: string; prompt: string }, target: ExportTarget): Promise<{ filename: string; data: Buffer; type: string }> {
   const name = `skybox-${job.id.slice(0, 8)}`;
   if (target === "hdr") return { filename: `${name}.hdr`, data: await hdr(job.id), type: "image/vnd.radiance" };
+  if (target === "rbxmx") {
+    const assets = savedAssets(job.id);
+    if (!assets) throw new BadExport("This skybox hasn't been sent to Roblox yet");
+    return { filename: "Sky.rbxmx", data: Buffer.from(skyModel(assets)), type: "application/xml" };
+  }
   const entries = target === "roblox" ? await robloxEntries(job.id, job.prompt) : await cubeEntries(job.id);
   return { filename: `${name}-${target}.zip`, data: zip(entries), type: "application/zip" };
 }

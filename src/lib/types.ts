@@ -82,6 +82,8 @@ export interface JobDetail extends JobSummary {
   llmInputTokens: number;
   llmOutputTokens: number;
   scene: ScenePlan | null;
+  /** Set once this skybox's faces have been uploaded to Roblox: the Sky model can be downloaded. */
+  onRoblox: boolean;
   startedAt: string | null;
   steps: StepDTO[];
   events: EventDTO[];
@@ -95,6 +97,13 @@ export interface KeyStatus {
   ending: string | null;
   /** set when the provider is known to refuse this key (what it said) */
   problem: string | null;
+}
+
+/** Whether the app can upload to the user's Roblox account, and to whom. Never the key. */
+export interface RobloxStatus {
+  connected: boolean;
+  ending: string | null;
+  creator: { type: "user" | "group"; id: string } | null;
 }
 
 /** One entry of the model picker. */

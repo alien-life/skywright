@@ -52,8 +52,9 @@ Exports are offered by destination rather than by file format:
 
 | | you get |
 |---|---|
-| Roblox | zip: `SkyboxFt/Bk/Lf/Rt/Up/Dn.png`, `ApplySkybox.luau`, `README.txt` |
-| Unity, Unreal, Blender, Godot | `equirect.png` (2:1 lat-long panorama; a smaller JPG is one click further) |
+| Roblox | `Sky.rbxmx`: one Sky to insert into Lighting (after the app uploads the six images to your Roblox account), or a zip of the six images and a setup script to do it by hand |
+| Blender, Unreal | `.hdr`: the panorama in linear light, for HDRI slots |
+| Unity, Godot | `equirect.png` (2:1 lat-long panorama; a smaller JPG is one click further) |
 | Cube map | zip: `front/right/back/left/up/down.png`, `README.txt` |
 
 ## API keys
@@ -119,6 +120,23 @@ any style the prompt implies. Without a plan the directive is appended to each v
 instead. Adding a look is one entry in that file.
 
 ## Roblox export
+
+A Roblox file cannot contain images. A Sky's six textures must be image assets on Roblox, and a
+model file can only name them, so "one file with the sky inside" does not exist. The closest thing
+is what the app does once a Roblox account is connected under **API keys** (an Open Cloud key
+with the Assets API, Read and Write, plus your profile or group address):
+
+1. It uploads the six faces to that account as Image assets (`expectedPrice: 0`, so an upload
+   fails rather than ever charging), once per skybox, and remembers their ids.
+2. It hands back `Sky.rbxmx`, a model holding one Sky that points at them.
+3. In Studio: right-click **Lighting** › **Insert from File…** and pick it. It has to go into
+   Lighting; a Sky dropped into the Workspace does nothing.
+
+This is written from Roblox's API reference and file-format documentation and exercised against a
+local stand-in (`src/lib/roblox.ts`). **It has not been run against Roblox or opened in Studio.**
+Things only a real run can settle: that Studio accepts the hand-written model file, where a
+dragged file lands, and how long moderation holds new images back. Without a connected account
+the export is a zip of the six images and a command-bar script.
 
 Roblox's `Sky` takes six textures, and its conventions differ from the usual cube map in two ways,
 both handled by the export (`src/lib/export/roblox.ts`):
@@ -312,7 +330,8 @@ Per-job parameters:
 | `PATCH /api/jobs/:id` | `{featured: boolean}`: in or out of the home page backdrop set |
 | `POST /api/jobs/:id/cancel` · `POST /api/jobs/:id/resume` | |
 | `GET /api/jobs/:id/files/<path>[?download]` | `equirect.{png,jpg}`, `faces/<face>.png`, `preview.jpg`, `net.jpg`, `steps/<face>.{input,mask,output}.png` |
-| `GET /api/jobs/:id/export/<roblox\|cube>` | zip for a finished job |
+| `GET /api/jobs/:id/export/<roblox\|cube\|hdr\|rbxmx>` | download for a finished job: Roblox zip, cube-face zip, HDR panorama, Sky model (after the upload) |
+| `POST /api/jobs/:id/roblox` | upload the six faces to the connected Roblox account (once) |
 | `GET /api/settings` · `PUT /api/settings` | key status (source, last four characters) · save `{provider, key}` after checking it; `key: null` forgets the saved key |
 
 ## Layout
@@ -350,7 +369,5 @@ unless that host is added to `allowedDevOrigins`, and the page then renders but 
 - If a model re-composes the context region heavily, it shows as ghosting inside the blend band. The
   inspector puts the input and output side by side to diagnose it. Narrow the band or increase the margin.
 - The zenith and nadir are single faces generated from their borders. Poles are where models struggle most.
-- Roblox still needs a manual upload step (Asset Manager, then asset IDs into the script). Open
-  Cloud's Assets API can upload images with an API key, which would make it one click.
 - Nothing yet compares models side by side. *Generate again* repeats a prompt on the same model;
   *Edit prompt* reopens it with the model picker.

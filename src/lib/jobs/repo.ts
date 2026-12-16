@@ -115,6 +115,7 @@ export async function getJob(id: string, eventLimit = 400): Promise<JobDetail | 
     llmInputTokens: Number(r.llm_input_tokens),
     llmOutputTokens: Number(r.llm_output_tokens),
     scene: r.scene == null ? null : json(r.scene),
+    onRoblox: r.roblox_assets != null,
     startedAt: strOrNull(r.started_at),
     steps: steps.map(toStep),
     events: events.map((e): EventDTO => ({ id: Number(e.id), ts: str(e.ts), level: e.level as EventDTO["level"], message: str(e.message) })),

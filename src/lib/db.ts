@@ -26,6 +26,7 @@ CREATE TABLE IF NOT EXISTS jobs (
   llm_output_tokens INTEGER NOT NULL DEFAULT 0,
   scene TEXT,
   featured INTEGER NOT NULL DEFAULT 0,
+  roblox_assets TEXT,
   rev INTEGER NOT NULL DEFAULT 0,
   created_at TEXT NOT NULL,
   started_at TEXT,
@@ -73,7 +74,7 @@ CREATE TABLE IF NOT EXISTS settings (
 `;
 
 /** Columns added after a release went out; SQLite has no ADD COLUMN IF NOT EXISTS. */
-const COLUMNS: [table: string, column: string, ddl: string][] = [];
+const COLUMNS: [table: string, column: string, ddl: string][] = [["jobs", "roblox_assets", "TEXT"]];
 
 const g = globalThis as unknown as { __skyboxDb?: Database.Database };
 
