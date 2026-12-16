@@ -4,6 +4,7 @@
  * each comes with the prompt that made it as something to try.
  *
  * Images are in public/showcase (4096x2048 WebP). To change the set, replace the files and this list.
+ * The order here is the order they are shown in: the first is what a first launch opens onto.
  */
 export interface ShowcaseSky {
   id: string;
@@ -14,6 +15,12 @@ export interface ShowcaseSky {
 }
 
 export const SHOWCASE: ShowcaseSky[] = [
+  {
+    "id": "88106c46",
+    "image": "/showcase/88106c46.webp",
+    "model": "gemini-nano-banana-3",
+    "prompt": "A boundless field of blood-red roses at sunset, rolling in gentle hills to every horizon, standing among the roses on a faint path. Directly ahead, about a mile away, rises the Dark Tower: an immense, impossibly tall tower of soot-black stone, narrow windows spiralling up its flanks, a few glowing faintly, its top lost in the clouds. Massive clouds stream across the sky from behind the viewer toward the tower along a single invisible line, as if drawn to it. Low golden-red sun, long shadows, a feeling of awe and dread. Epic dark fantasy painting, rich detail, no people."
+  },
   {
     "id": "5b24d4ba",
     "image": "/showcase/5b24d4ba.webp",
@@ -27,27 +34,21 @@ export const SHOWCASE: ShowcaseSky[] = [
     "prompt": "floating in deep space, brightly colored galaxies, supernovas, and deep space starlight twinkles all around."
   },
   {
-    "id": "88106c46",
-    "image": "/showcase/88106c46.webp",
-    "model": "gemini-nano-banana-3",
-    "prompt": "A boundless field of blood-red roses at sunset, rolling in gentle hills to every horizon, standing among the roses on a faint path. Directly ahead, about a mile away, rises the Dark Tower: an immense, impossibly tall tower of soot-black stone, narrow windows spiralling up its flanks, a few glowing faintly, its top lost in the clouds. Massive clouds stream across the sky from behind the viewer toward the tower along a single invisible line, as if drawn to it. Low golden-red sun, long shadows, a feeling of awe and dread. Epic dark fantasy painting, rich detail, no people."
-  },
-  {
     "id": "a688f451",
     "image": "/showcase/a688f451.webp",
     "model": "gemini-nano-banana-3",
     "prompt": "layered red-rock canyon cliffs at noon, deep blue sky, empty canyon floor, no people"
   },
   {
-    "id": "de2f53cd",
-    "image": "/showcase/de2f53cd.webp",
-    "model": "gemini-nano-banana-3",
-    "prompt": "Ant's-eye view of a backyard garden at dawn: the viewer is the size of an ant standing on a smooth pebble among towering blades of grass and clover like a jungle, every blade beaded with huge glistening dewdrops that refract the sunrise, a giant dandelion seed head and a curled fallen leaf nearby, a dew-covered spider web strung between stalks, a ladybug resting on a leaf in the distance, pale morning sky framed by the grass canopy overhead. Macro photography look with deep focus, golden warm light, no people."
-  },
-  {
     "id": "e8bb7246",
     "image": "/showcase/e8bb7246.webp",
     "model": "gpt-image-2.5-sunburst",
     "prompt": "Positive Text: a frozen lake ice field under a green aurora and stars, empty ice, no people\n\nNegative Text: lens flare, illustration, low quality, blurry, grainy, high contrast, over saturated, car, truck"
+  },
+  {
+    "id": "de2f53cd",
+    "image": "/showcase/de2f53cd.webp",
+    "model": "gemini-nano-banana-3",
+    "prompt": "Ant's-eye view of a backyard garden at dawn: the viewer is the size of an ant standing on a smooth pebble among towering blades of grass and clover like a jungle, every blade beaded with huge glistening dewdrops that refract the sunrise, a giant dandelion seed head and a curled fallen leaf nearby, a dew-covered spider web strung between stalks, a ladybug resting on a leaf in the distance, pale morning sky framed by the grass canopy overhead. Macro photography look with deep focus, golden warm light, no people."
   }
 ];

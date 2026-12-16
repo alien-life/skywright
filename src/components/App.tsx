@@ -62,9 +62,10 @@ export function App() {
   const [heroTurn] = useState(() => {
     try {
       const last = Number(window.localStorage.getItem(HERO_TURN));
-      return Number.isFinite(last) && window.localStorage.getItem(HERO_TURN) !== null ? last + 1 : Math.floor(Math.random() * 1000);
+      // the very first visit starts at the top of the list: the showpiece
+      return Number.isFinite(last) && window.localStorage.getItem(HERO_TURN) !== null ? last + 1 : 0;
     } catch {
-      return Math.floor(Math.random() * 1000); // no storage (or not in a browser): fall back to chance
+      return 0; // no storage (or not in a browser): always the first
     }
   });
   useEffect(() => {
