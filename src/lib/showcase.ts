@@ -16,9 +16,9 @@ export interface ShowcaseSky {
 
 export const SHOWCASE: ShowcaseSky[] = [
   {
-    "id": "88106c46",
-    "image": "/showcase/88106c46.webp",
-    "model": "gemini-nano-banana-3",
+    "id": "87bb97b2",
+    "image": "/showcase/87bb97b2.webp",
+    "model": "gpt-image-2.6-sunburst",
     "prompt": "A boundless field of blood-red roses at sunset, rolling in gentle hills to every horizon, standing among the roses on a faint path. Directly ahead, about a mile away, rises the Dark Tower: an immense, impossibly tall tower of soot-black stone, narrow windows spiralling up its flanks, a few glowing faintly, its top lost in the clouds. Massive clouds stream across the sky from behind the viewer toward the tower along a single invisible line, as if drawn to it. Low golden-red sun, long shadows, a feeling of awe and dread. Epic dark fantasy painting, rich detail, no people."
   },
   {
