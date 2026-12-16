@@ -9,10 +9,10 @@ export function GET(_req: Request, ctx: RouteContext<"/api/jobs/[id]/export/[tar
     const job = await getJob(id, 0);
     if (!job) return json({ error: "not found" }, 404);
     if (job.status !== "completed") return json({ error: "this skybox isn't finished yet" }, 400);
-    const { filename, data } = await buildExport(job, target as ExportTarget);
+    const { filename, data, type } = await buildExport(job, target as ExportTarget);
     return new Response(new Uint8Array(data), {
       headers: {
-        "Content-Type": "application/zip",
+        "Content-Type": type,
         "Content-Length": String(data.length),
         "Content-Disposition": `attachment; filename="${filename}"`,
         "Cache-Control": "no-store",

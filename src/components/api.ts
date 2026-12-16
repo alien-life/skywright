@@ -28,4 +28,4 @@ export const api = {
 export const fileUrl = (id: string, rel: string, v?: string | number | null) =>
   `/api/jobs/${id}/files/${rel}${v != null ? `?v=${encodeURIComponent(String(v))}` : ""}`;
 
-export const exportUrl = (id: string, target: "roblox" | "cube") => `/api/jobs/${id}/export/${target}`;
+export const exportUrl = (id: string, target: "roblox" | "cube" | "hdr") => `/api/jobs/${id}/export/${target}`;

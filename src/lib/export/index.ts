@@ -2,10 +2,11 @@ import sharp from "sharp";
 import { FACE_IDS } from "../sphere/geometry";
 import { encodePng } from "../sphere/raster";
 import { readJobFile } from "../storage";
+import { encodeHdr } from "./hdr";
 import { APPLY_SCRIPT, quarterTurn, ROBLOX_FACES, robloxReadme } from "./roblox";
 import { zip, type ZipEntry } from "./zip";
 
-export const EXPORT_TARGETS = ["roblox", "cube"] as const;
+export const EXPORT_TARGETS = ["roblox", "cube", "hdr"] as const;
 export type ExportTarget = (typeof EXPORT_TARGETS)[number];
 
 const CUBE_README = `SkyboxGen cube faces
@@ -46,8 +47,16 @@ async function cubeEntries(jobId: string): Promise<ZipEntry[]> {
   return entries;
 }
 
+/** The panorama as a linear-light Radiance file, for HDRI slots. */
+async function hdr(jobId: string): Promise<Buffer> {
+  const { data, info } = await sharp(await readJobFile(jobId, "equirect.png")).removeAlpha().raw().toBuffer({ resolveWithObject: true });
+  return encodeHdr(new Uint8Array(data.buffer, data.byteOffset, data.byteLength), info.width, info.height);
+}
+
 /** A ready-to-use download of a finished job for one destination. */
-export async function buildExport(job: { id: string; prompt: string }, target: ExportTarget): Promise<{ filename: string; data: Buffer }> {
+export async function buildExport(job: { id: string; prompt: string }, target: ExportTarget): Promise<{ filename: string; data: Buffer; type: string }> {
+  const name = `skybox-${job.id.slice(0, 8)}`;
+  if (target === "hdr") return { filename: `${name}.hdr`, data: await hdr(job.id), type: "image/vnd.radiance" };
   const entries = target === "roblox" ? await robloxEntries(job.id, job.prompt) : await cubeEntries(job.id);
-  return { filename: `skybox-${job.id.slice(0, 8)}-${target}.zip`, data: zip(entries) };
+  return { filename: `${name}-${target}.zip`, data: zip(entries), type: "application/zip" };
 }
