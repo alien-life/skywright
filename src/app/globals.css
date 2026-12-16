@@ -81,6 +81,20 @@ option {
   }
 }
 
+/* the stars of the logo: each fades and shrinks about its own centre, out of step with the others */
+@keyframes twinkle {
+  50% {
+    opacity: 0.2;
+    transform: scale(0.55);
+  }
+}
+
+.twinkle {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: twinkle 3.2s ease-in-out infinite;
+}
+
 @keyframes rise {
   from {
     opacity: 0;
@@ -94,6 +108,7 @@ option {
 
 @media (prefers-reduced-motion: reduce) {
   .rise,
+  .twinkle,
   .hatch,
   .animate-pulse,
   .animate-spin {

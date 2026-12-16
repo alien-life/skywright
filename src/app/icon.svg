@@ -1,1 +1,14 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="6" fill="#09090b"/><path d="M16 5 26 10.5v11L16 27 6 21.5v-11Z" fill="none" stroke="#a1a1aa" stroke-width="1.6" stroke-linejoin="round"/><path d="M6 10.5 16 16l10-5.5M16 16v11" fill="none" stroke="#34d399" stroke-width="1.6" stroke-linejoin="round"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <!-- SkyboxGen: a crescent moon and three stars on a night-sky square. Square corners, like the rest of the interface. -->
+  <rect width="32" height="32" fill="#0b0d10"/>
+  <!-- the crescent: a disc with a second disc bitten out of its upper right -->
+  <mask id="bite">
+    <rect width="32" height="32" fill="#fff"/>
+    <circle cx="18.6" cy="13.4" r="8.2" fill="#000"/>
+  </mask>
+  <circle cx="13.8" cy="17.6" r="9.6" fill="#fff" mask="url(#bite)"/>
+  <!-- four-point stars -->
+  <path d="M23.5 4.2 24.75 7.75 28.3 9 24.75 10.25 23.5 13.8 22.25 10.25 18.7 9 22.25 7.75Z" fill="#fff"/>
+  <path d="M27.2 16.6 27.9 18.5 29.8 19.2 27.9 19.9 27.2 21.8 26.5 19.9 24.6 19.2 26.5 18.5Z" fill="#fff"/>
+  <path d="M19 2.2 19.5 3.5 20.8 4 19.5 4.5 19 5.8 18.5 4.5 17.2 4 18.5 3.5Z" fill="#fff"/>
+</svg>

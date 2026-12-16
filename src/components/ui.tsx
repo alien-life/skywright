@@ -153,13 +153,18 @@ export function Spinner({ className = "" }: { className?: string }) {
   return <span aria-hidden className={`inline-block size-3.5 shrink-0 animate-spin rounded-full border-2 border-current border-t-transparent ${className}`} />;
 }
 
-/** The mark: a sun on a horizon, framed as one face of the cube. */
+/** The mark: a crescent moon and three stars. Same drawing as the site icon (app/icon.svg); here the stars twinkle, each out of step with the others. */
 export function Logo() {
   return (
-    <svg viewBox="0 0 32 32" width="32" height="32" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden className="shrink-0">
-      <rect x="1" y="1" width="30" height="30" />
-      <path d="M1 20h30" />
-      <path d="M9.5 20a6.5 6.5 0 0 1 13 0" />
+    <svg viewBox="0 0 32 32" width="30" height="30" fill="currentColor" aria-hidden className="shrink-0 overflow-visible">
+      <mask id="logo-bite">
+        <rect width="32" height="32" fill="#fff" />
+        <circle cx="18.6" cy="13.4" r="8.2" fill="#000" />
+      </mask>
+      <circle cx="13.8" cy="17.6" r="9.6" mask="url(#logo-bite)" />
+      <path className="twinkle" d="M23.5 4.2 24.75 7.75 28.3 9 24.75 10.25 23.5 13.8 22.25 10.25 18.7 9 22.25 7.75Z" />
+      <path className="twinkle" style={{ animationDelay: "-1.1s" }} d="M27.2 16.6 27.9 18.5 29.8 19.2 27.9 19.9 27.2 21.8 26.5 19.9 24.6 19.2 26.5 18.5Z" />
+      <path className="twinkle" style={{ animationDelay: "-2s" }} d="M19 2.2 19.5 3.5 20.8 4 19.5 4.5 19 5.8 18.5 4.5 17.2 4 18.5 3.5Z" />
     </svg>
   );
 }
