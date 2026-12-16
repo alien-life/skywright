@@ -71,39 +71,65 @@ interface Operation {
   errors?: { message?: string }[];
 }
 
-async function call(pathname: string, apiKey: string, init?: RequestInit): Promise<Operation> {
-  const res = await fetch(`${base()}${pathname}`, { ...init, headers: { "x-api-key": apiKey, ...init?.headers }, signal: AbortSignal.timeout(60_000) });
+/** What a refusal most likely means, in terms of what to change. Roblox's own words come first. */
+function refusalHint(status: number, creator: RobloxCreator): string {
+  if (status === 401) return " The API key wasn't accepted: check it was pasted whole and hasn't been revoked or expired.";
+  if (status !== 403) return "";
+  return creator.type === "group"
+    ? ` Roblox won't let this key create assets in group ${creator.id}. A key made under your own account can't upload to a group: either create the key from the group's page in Creator Hub (with the Assets API, Read and Write), or connect your own profile link to upload to your account instead.`
+    : ` Roblox won't let this key create assets for user ${creator.id}. Check that the profile link is your own account, and that the key has the Assets API with both Read and Write.`;
+}
+
+async function call(pathname: string, a: { apiKey: string; creator: RobloxCreator }, init?: RequestInit): Promise<Operation> {
+  const res = await fetch(`${base()}${pathname}`, { ...init, headers: { "x-api-key": a.apiKey, ...init?.headers }, signal: AbortSignal.timeout(60_000) });
   const body = (await res.json().catch(() => ({}))) as Operation;
   if (!res.ok) {
     const why = body.message ?? body.error?.message ?? body.errors?.[0]?.message ?? res.statusText;
-    const hint = res.status === 401 || res.status === 403 ? " Check that the key is valid and has the Assets API with Read and Write." : "";
-    throw new Error(`Roblox answered ${res.status}: ${why}.${hint}`.replace(/\.\./g, "."));
+    // Roblox's whole answer goes to the terminal: its error formats vary and the detail matters
+    console.warn(`[roblox] ${init?.method ?? "GET"} ${pathname} -> ${res.status} ${JSON.stringify(body).slice(0, 600)}`);
+    throw Object.assign(new Error(`Roblox answered ${res.status}: ${why}.${refusalHint(res.status, a.creator)}`.replace(/\.\./g, ".")), { status: res.status });
   }
   return body;
 }
 
 /** Upload one PNG as an Image asset and wait for Roblox to hand back its id. */
 async function uploadImage(a: { apiKey: string; creator: RobloxCreator }, name: string, png: Buffer): Promise<string> {
-  const form = new FormData();
-  form.append(
-    "request",
-    JSON.stringify({
-      // Image, not Decal: a decal id doesn't load in a texture property
-      assetType: "Image",
-      displayName: name,
-      description: "Skybox face made with Skywright",
-      // expectedPrice 0: the upload fails rather than ever charging the account
-      creationContext: { creator: a.creator.type === "group" ? { groupId: a.creator.id } : { userId: a.creator.id }, expectedPrice: 0 },
-    }),
-  );
-  form.append("fileContent", new Blob([new Uint8Array(png)], { type: "image/png" }), `${name}.png`);
-  let op = await call("/assets/v1/assets", a.apiKey, { method: "POST", body: form });
+  const create = (guardPrice: boolean) => {
+    const form = new FormData();
+    form.append(
+      "request",
+      JSON.stringify({
+        // Image, not Decal: a decal id doesn't load in a texture property
+        assetType: "Image",
+        displayName: name,
+        description: "Skybox face made with Skywright",
+        creationContext: {
+          creator: a.creator.type === "group" ? { groupId: a.creator.id } : { userId: a.creator.id },
+          // expectedPrice 0: the upload fails rather than ever charging the account
+          ...(guardPrice ? { expectedPrice: 0 } : {}),
+        },
+      }),
+    );
+    form.append("fileContent", new Blob([new Uint8Array(png)], { type: "image/png" }), `${name}.png`);
+    return call("/assets/v1/assets", a, { method: "POST", body: form });
+  };
+  let op: Operation;
+  try {
+    op = await create(true);
+  } catch (err) {
+    // The price guard is the one optional field in the request. If Roblox refuses with it, see
+    // whether it accepts the plain request (image uploads carry no fee) before giving up.
+    if ((err as { status?: number }).status !== 403) throw err;
+    console.warn("[roblox] refused with expectedPrice; retrying the same upload without it");
+    op = await create(false);
+    console.warn("[roblox] accepted without expectedPrice");
+  }
   const id = op.operationId ?? op.path?.split("/").pop();
   for (let i = 0; !op.done; i++) {
     if (!id) throw new Error("Roblox accepted the upload but returned no operation to follow");
     if (i >= 60) throw new Error("Roblox took more than 90 seconds to process an image. Try again in a minute.");
     await new Promise((r) => setTimeout(r, 1500));
-    op = await call(`/assets/v1/operations/${id}`, a.apiKey);
+    op = await call(`/assets/v1/operations/${id}`, a);
   }
   if (op.error?.message) throw new Error(`Roblox rejected an image: ${op.error.message}`);
   if (op.response?.moderationResult?.moderationState === "Rejected") throw new Error("Roblox's moderation rejected one of the images, so this skybox can't be used there.");

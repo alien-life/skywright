@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { JobDetail, RobloxStatus } from "@/lib/types";
 import { api, exportUrl, fileUrl } from "./api";
 import { Alert, Button, caps, Icon, Spinner, TextButton } from "./ui";
@@ -22,12 +22,24 @@ export function ExportPanel({ job, onOpenKeys, onChanged, keysVersion }: { job: 
   const [roblox, setRoblox] = useState<RobloxStatus | null>(null);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [seconds, setSeconds] = useState(0);
+  const statusRef = useRef<HTMLDivElement>(null);
   const size = `${job.params.outWidth}×${job.params.outWidth / 2}`;
 
   // re-read after the keys dialog closes: that is where Roblox gets connected
   useEffect(() => {
     api.keys().then((r) => setRoblox(r.roblox)).catch(() => {});
   }, [keysVersion]);
+
+  // count the wait out loud: the upload takes a while and silence reads as "nothing happened"
+  useEffect(() => {
+    if (!sending) return;
+    const t = setInterval(() => setSeconds((n) => n + 1), 1000);
+    return () => clearInterval(t);
+  }, [sending]);
+
+  // the panel can be taller than its window: bring whatever just changed into view
+  const showStatus = () => requestAnimationFrame(() => statusRef.current?.scrollIntoView({ block: "nearest" }));
 
   const download = (href: string) => {
     const a = document.createElement("a");
@@ -39,8 +51,10 @@ export function ExportPanel({ job, onOpenKeys, onChanged, keysVersion }: { job: 
   const toRoblox = async () => {
     setTaken("roblox");
     setError(null);
+    showStatus();
     if (!roblox?.connected) return;
     if (!job.onRoblox) {
+      setSeconds(0);
       setSending(true);
       try {
         await api.sendToRoblox(job.id);
@@ -48,11 +62,13 @@ export function ExportPanel({ job, onOpenKeys, onChanged, keysVersion }: { job: 
       } catch (e) {
         setError((e as Error).message);
         setSending(false);
+        showStatus();
         return;
       }
       setSending(false);
     }
     download(exportUrl(job.id, "rbxmx"));
+    showStatus();
   };
 
   const files: { id: Exclude<TargetId, "roblox">; title: string; detail: string; href: string }[] = [
@@ -67,6 +83,63 @@ export function ExportPanel({ job, onOpenKeys, onChanged, keysVersion }: { job: 
         <p className={`${caps} text-mute`}>Export</p>
         <h2 className="mt-1 text-2xl font-bold tracking-tight">Where is it going?</h2>
       </div>
+      {/* What the Roblox export is doing, above the choices so it can't end up out of sight. */}
+      <div ref={statusRef} className="flex flex-col gap-3 empty:hidden" aria-live="polite">
+        {taken === "roblox" && sending && (
+          <div className={note}>
+            <p className={`flex items-center gap-2 ${caps}`}>
+              <Spinner />
+              Uploading to Roblox · {seconds}s
+            </p>
+            <p className="mt-2">Sending the six images to your Roblox account. This usually takes under a minute; the Sky file downloads by itself when it&apos;s done.</p>
+            <div className="mt-3 h-1 overflow-hidden bg-ink/20">
+              <div className="slide h-full w-1/3 bg-ink" />
+            </div>
+          </div>
+        )}
+        {taken === "roblox" && error && !sending && (
+          <Alert>
+            <p className="font-semibold">Roblox didn&apos;t take the upload, so there is no Sky file yet.</p>
+            <p className="mt-1">{error}</p>
+            <p className="mt-2">
+              <TextButton className="font-semibold" onClick={onOpenKeys}>Check the Roblox connection</TextButton>
+              {" · "}
+              <TextButton onClick={toRoblox}>Try again</TextButton>
+            </p>
+          </Alert>
+        )}
+      {taken === "roblox" && roblox && !roblox.connected && (
+          <div className={note}>
+          <p className={caps}>Connect Roblox once</p>
+          <p className="mt-2">Roblox only shows images that live on Roblox, so a sky can&apos;t arrive as one file with the pictures inside. Connect your account and Skywright uploads the six images for you, then gives you a single Sky file.</p>
+          <Button size="sm" tone="primary" className="mt-3" onClick={onOpenKeys}>
+            Connect Roblox
+          </Button>
+          <p className="mt-3 text-mute">
+            Rather do it by hand?{" "}
+            <a href={exportUrl(job.id, "roblox")} download className={link}>Download the six images</a>, each named for the Sky property it goes in.
+          </p>
+        </div>
+      )}
+
+        {taken === "roblox" && roblox?.connected && job.onRoblox && !sending && (
+          <div className={note}>
+          <p className={`flex items-center gap-2 ${caps}`}>
+            <Icon.check />
+            Sky.rbxmx downloaded · now, in Roblox Studio
+          </p>
+          <p className="mt-2">
+            In the Explorer, right-click <strong className="font-semibold">Lighting</strong>, choose <strong className="font-semibold">Insert from File…</strong> and pick <span className="font-mono text-xs">Sky.rbxmx</span>.
+          </p>
+          <p className="mt-3 text-mute">It has to go into Lighting: a Sky dropped into the Workspace does nothing. Roblox reviews new images, so the sky can take a little while to appear.</p>
+          <p className="mt-3 text-mute">
+            <TextButton onClick={() => download(exportUrl(job.id, "rbxmx"))}>Download Sky.rbxmx again</TextButton>
+          </p>
+        </div>
+      )}
+
+      </div>
+
       <ul className="border border-rule">
         <li>
           <button type="button" onClick={toRoblox} disabled={sending} className={`${row} bg-ink text-paper hover:bg-ink/85`}>
@@ -91,35 +164,6 @@ export function ExportPanel({ job, onOpenKeys, onChanged, keysVersion }: { job: 
           </li>
         ))}
       </ul>
-
-      {taken === "roblox" && error && <Alert>{error}</Alert>}
-
-      {taken === "roblox" && roblox && !roblox.connected && (
-        <div className={note}>
-          <p className={caps}>Connect Roblox once</p>
-          <p className="mt-2">Roblox only shows images that live on Roblox, so a sky can&apos;t arrive as one file with the pictures inside. Connect your account and Skywright uploads the six images for you, then gives you a single Sky file.</p>
-          <Button size="sm" tone="primary" className="mt-3" onClick={onOpenKeys}>
-            Connect Roblox
-          </Button>
-          <p className="mt-3 text-mute">
-            Rather do it by hand?{" "}
-            <a href={exportUrl(job.id, "roblox")} download className={link}>Download the six images</a>, each named for the Sky property it goes in.
-          </p>
-        </div>
-      )}
-
-      {taken === "roblox" && roblox?.connected && job.onRoblox && !sending && (
-        <div className={note}>
-          <p className={caps}>In Roblox Studio</p>
-          <p className="mt-2">
-            In the Explorer, right-click <strong className="font-semibold">Lighting</strong>, choose <strong className="font-semibold">Insert from File…</strong> and pick <span className="font-mono text-xs">Sky.rbxmx</span>.
-          </p>
-          <p className="mt-3 text-mute">It has to go into Lighting: a Sky dropped into the Workspace does nothing. Roblox reviews new images, so the sky can take a little while to appear.</p>
-          <p className="mt-3 text-mute">
-            <TextButton onClick={() => download(exportUrl(job.id, "rbxmx"))}>Download Sky.rbxmx again</TextButton>
-          </p>
-        </div>
-      )}
 
       {taken === "hdr" && (
         <div className={note}>

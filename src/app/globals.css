@@ -95,6 +95,20 @@ option {
   animation: twinkle 3.2s ease-in-out infinite;
 }
 
+/* a bar that keeps moving while something of unknown length is under way */
+@keyframes slide {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(300%);
+  }
+}
+
+.slide {
+  animation: slide 1.4s ease-in-out infinite;
+}
+
 @keyframes rise {
   from {
     opacity: 0;
