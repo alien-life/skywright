@@ -7,7 +7,7 @@ import { mockPlan, planScene, type ScenePlan } from "../scene/plan";
 import { verifyView, type ViewCheck } from "../scene/verify";
 import { createProvider, textEngine } from "../providers";
 import { lookDirective } from "../looks";
-import type { ImageProvider } from "../providers/types";
+import type { ImageProvider, ImageResult } from "../providers/types";
 import { Sphere, type ViewImage } from "../sphere/composite";
 import { FACE_IDS, type FaceId } from "../sphere/geometry";
 import { buildPlan, stageCount, type ViewPlan } from "../sphere/plans";
@@ -80,6 +80,15 @@ export const queue: JobQueue = (g.__skyboxQueue ??= new JobQueue());
 const stepFile = (face: FaceId, kind: "input" | "mask" | "output" | "rejected") => `steps/${face}.${kind}.png`;
 /** generation attempts per view when verification is on (1 = no regeneration) */
 const MAX_VIEW_ATTEMPTS = 2;
+
+/**
+ * An image service's safety filter sometimes refuses a harmless view (seen: a painted village
+ * refused once on the way in and once on the way out, while the views either side of it passed).
+ * The same request often goes through when sent again, so a refusal is retried as it stands
+ * before it is allowed to fail the skybox. The prompt is never altered to get past the filter.
+ */
+const SAFETY_RETRIES = 2;
+const isSafetyRefusal = (err: unknown) => /moderation_blocked|safety system|content_policy_violation|IMAGE_SAFETY|PROHIBITED_CONTENT/i.test((err as Error)?.message ?? "");
 
 type Log = (level: "info" | "warn" | "error", msg: string) => Promise<void>;
 type Light = (SunSpec & { kind?: KeyLight["kind"] }) | null;
@@ -251,7 +260,16 @@ async function runStep(
       if (signal.aborted) throw new Canceled();
       const prompt = buildPrompt(job.prompt, plan, { isDone, light, scene, correction, look: lookDirective(job.params.look) });
       await repo.updateStep(job.id, face, { incAttempts: true, prompt });
-      const res = await provider.generate({ plan, prompt, quality: job.quality, moderation: job.params.moderation, edit, signal });
+      let res: ImageResult;
+      for (let refused = 0; ; refused++) {
+        try {
+          res = await provider.generate({ plan, prompt, quality: job.quality, moderation: job.params.moderation, edit, signal });
+          break;
+        } catch (err) {
+          if (signal.aborted || !isSafetyRefusal(err) || refused >= SAFETY_RETRIES) throw err;
+          await log("warn", `${face}: the image service's safety filter refused this view; sending it again (try ${refused + 2} of ${SAFETY_RETRIES + 1})`);
+        }
+      }
       const decoded = await decodeRgb(res.image, plan.width, plan.height);
       if (decoded.resized) await log("warn", `${face}: provider returned ${decoded.srcW}x${decoded.srcH}, resampled to ${plan.width}x${plan.height}`);
       const inTok = res.usage?.inputTokens ?? null;

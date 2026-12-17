@@ -99,7 +99,7 @@ ${fmt(forbidden)}
 
 ${lightLine}
 
-${ring ? `Horizon: this camera is level, so the far horizon (the line where distant sea or land meets the sky) should be straight and exactly at mid-height. Set horizon_visible to whether such a line can be seen. If it can, horizon_percent_from_top is its height in the image (0 = top edge, 50 = exact middle, 100 = bottom edge), measured at the far distance and not at nearby wave crests, hills or buildings; horizon_level is false if the line is visibly tilted or bent.` : "Horizon: this view looks straight up or down; set horizon_visible to false, horizon_percent_from_top to 50 and horizon_level to true."}
+${ring ? `Horizon: this camera is level, so a flat far horizon should be straight and exactly at mid-height. Set horizon_visible to true only if a flat far horizon can be seen: open sea, a lake, a plain or a flat desert meeting the sky in one straight line. Where the skyline is made by hills, mountains, trees, buildings, walls or clouds, there is no horizon to measure: set horizon_visible to false, horizon_percent_from_top to 50 and horizon_level to true. If a flat horizon is visible, horizon_percent_from_top is its height in the image (0 = top edge, 50 = exact middle, 100 = bottom edge), measured at the far distance and not at nearby wave crests; horizon_level is false only if that line is clearly slanted or curved.` : "Horizon: this view looks straight up or down; set horizon_visible to false, horizon_percent_from_top to 50 and horizon_level to true."}
 
 Report only what is actually in the image. A forbidden subject counts as visible only if it is unmistakably that same specific subject (the same animal, building, landmark or vehicle); generic scenery such as rocks, plants, terrain, water or clouds never counts. light_discs is the number of visible ${light?.kind ?? "sun or moon"} discs or crescents (0 if none). Return subject ids exactly as given. Keep notes to one or two short sentences.`;
 
@@ -122,6 +122,8 @@ Report only what is actually in the image. A forbidden subject counts as visible
   if (light && lightExpected === "visible" && discs > 1) violations.push(`${discs} ${light.kind} discs instead of exactly one`);
 
   // Every later view continues this one, so an off-level horizon here bends the whole panorama.
+  // Only a flat horizon (sea, plain) is measured. A skyline of hills or rooftops is not level and
+  // not at mid-height, and judging it as one had most views of hilly scenes painted twice.
   const seen = ring && res.data.horizon_visible === true && Number.isFinite(Number(res.data.horizon_percent_from_top));
   const horizon = seen ? Math.round(Number(res.data.horizon_percent_from_top)) : null;
   if (horizon !== null && Math.abs(horizon - 50) > HORIZON_TOLERANCE) violations.push(`the horizon sits ${horizon}% from the top; it must be exactly on the centre line (50%)`);

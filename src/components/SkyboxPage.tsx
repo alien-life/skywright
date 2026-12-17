@@ -28,7 +28,7 @@ function explain(error: string | null): { text: string; fix?: "keys" } {
     const key = who === "The image service" ? "the API key" : `the ${who} API key`;
     return { text: `${who} rejected ${key}${e.includes("expired") ? " because it has expired" : ""}. Add a working ${who === "The image service" ? "" : `${who} `}key, or pick a model from another provider, then try again.`, fix: "keys" };
   }
-  if (e.includes("moderation") || e.includes("safety") || e.includes("content_policy")) return { text: "The image model declined part of this prompt. Rewording it usually helps." };
+  if (e.includes("moderation") || e.includes("safety") || e.includes("content_policy")) return { text: "The image service's safety filter refused one of the views, three times in a row. It is often a false alarm: Try again keeps the finished views and may get through. If it keeps happening, reword the prompt." };
   if (e.includes("429") || e.includes("quota") || e.includes("rate limit") || e.includes("billing")) return { text: "The image service is rate-limiting this account or it is out of credit. Wait a little, then try again." };
   if (e.includes("restart")) return { text: "The server restarted while this was painting." };
   if (e.includes("fetch failed") || e.includes("econn") || e.includes("connection error")) return { text: "Couldn't reach the image service. Check the connection, then try again." };

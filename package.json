@@ -1,6 +1,6 @@
 {
   "name": "skywright",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Type a place, get a seamless 360° skybox for Roblox, Unity, Unreal, Godot or Blender. Runs locally with your own API keys.",
   "license": "SEE LICENSE IN LICENSE.md",
   "repository": {

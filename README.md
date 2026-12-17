@@ -471,6 +471,14 @@ unless that host is added to `allowedDevOrigins`, and the page then renders but 
 - The zenith and nadir are single faces generated from their borders. Poles are where models struggle most.
 - Nothing yet compares models side by side. *Generate again* repeats a prompt on the same model;
   *Edit prompt* reopens it with the model picker.
+- An image service's safety filter sometimes refuses a harmless view (seen with OpenAI on a
+  painted village: one view refused, its neighbours accepted). A refused view is sent again,
+  unchanged, up to three times before the skybox stops; *Try again* then keeps the finished views.
+  The *Safety filter* setting under *Advanced* reaches only the first view: OpenAI's edit endpoint,
+  which paints the other five, has no such option in the SDK this uses.
+- The horizon check only measures a flat horizon (sea, plain). Before 0.1.1 it also judged hilly
+  skylines, and most views of such scenes were painted twice. The narrower instruction has not yet
+  been confirmed on real generations.
 - Nano Banana keeps the content outside its mask exactly, so the cross-fade and tone matching,
   which work on the model's re-render of that content, have nothing to blend. When its new paint
   doesn't quite continue from the neighbour, the mismatch stays as a hard line on the face
